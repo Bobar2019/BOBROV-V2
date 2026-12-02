@@ -15,6 +15,29 @@ BOBROV-V2 est le cockpit embarqué de **cockpit-lite-rov**, destiné au pilotage
 - Sub Simulator : scène 3D **Tidewater** (moteur WebGPU maison, licence MIT) servie en page autonome sous `/sim_tidewater/`, où le ROV est piloté en cinématique avec la télémétrie réelle et un contrôle manette dédié.
 - Support du head-tracker BLE HID **BOB BL AR**.
 
+## Captures
+
+Captures prises sur l'installation de référence, télémétrie réelle branchée (« TÉLÉ : DIRECTE »).
+
+**Simulateur 3D**
+
+*ROV à flot devant le ponton, caméra libre.*
+![ROV à flot](docs/screenshots/sim-rov-surface.png)
+
+*Plongée à 3 m, projecteurs allumés, caméra de suivi.*
+![Plongée et projecteurs](docs/screenshots/sim-rov-plongee-projecteurs.png)
+
+*Vue interne : HUD du cockpit (horizon, cap, profondeur, température, PWM, pince).*
+![Vue interne et HUD](docs/screenshots/sim-vue-interne-hud.png)
+
+**Cockpit**
+
+*Accueil du poste de pilotage.*
+![Accueil du poste de pilotage](docs/screenshots/cockpit-accueil.png)
+
+*Vue Cockpit : barres de commande et HUD incrusté (caméras non branchées sur cette installation).*
+![Vue Cockpit](docs/screenshots/cockpit-pilotage.png)
+
 ## Architecture
 
 ### Backend
@@ -159,6 +182,7 @@ static/              SPA cockpit, HUD Canvas et scène 3D Tidewater
 Rapport_bug/         Page de rapports de bug et son module flottant
 tests/               Tests automatisés Python
 deploy/              Unité systemd, règle udev WebHID et script de certificat TLS
+docs/screenshots/    Captures du simulateur et du cockpit utilisées par ce README
 videos/.gitkeep      Répertoire de médias local, vide dans Git
 logs/.gitkeep        Répertoire de logs local, vide dans Git
 run.sh               Lance Uvicorn depuis l'environnement virtuel
