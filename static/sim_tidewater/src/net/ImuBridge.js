@@ -5,7 +5,9 @@
 //
 // Only the attitude comes from the sensor. The thrusters, the depth and the sea stay the
 // simulator's: RovController keeps the surge, the sway and the heave, and hands the frame back to
-// its own trim the moment no fresh frame arrives.
+// its own trim the moment no fresh frame arrives. The walker on foot is a consumer too (Player):
+// it takes the sensor's heading and look as its control, taring them on its own pose, and drops
+// back to the mouse as soon as the frames stop.
 //
 // The first usable frame after switching on is a tare: whatever heading the sensor reads on the
 // bench becomes the heading the model had at that instant, so taking the unit over never spins the
@@ -66,7 +68,8 @@ export class ImuBridge {
 		this._euler = null; // quaternion-less payload: { roll, pitch, yaw } (rad)
 		this._eulerAt = null; // the smoothed one, while the payload carries angles
 
-		this._out = { roll: 0, pitch: 0, yaw: 0 }; // what the controller is handed
+		this._out = { roll: 0, pitch: 0, yaw: 0 }; // what the controller is handed (tared)
+		this._raw = { roll: 0, pitch: 0, yaw: 0 }; // the sensor's own, untared: the walker tares itself
 
 	}
 
@@ -142,6 +145,10 @@ export class ImuBridge {
 
 		}
 
+		this._raw.roll = roll;
+		this._raw.pitch = pitch;
+		this._raw.yaw = yaw;
+
 		this._out.roll = roll;
 		this._out.pitch = pitch;
 		this._out.yaw = wrapPi( yaw + this._tare );
@@ -152,6 +159,13 @@ export class ImuBridge {
 	attitude() {
 
 		return this.active && this.state === 'live' ? this._out : null;
+
+	}
+
+	/** The sensor's own attitude, untared (rad, the same convention): for a consumer with its own tare. */
+	rawAttitude() {
+
+		return this.active && this.state === 'live' ? this._raw : null;
 
 	}
 

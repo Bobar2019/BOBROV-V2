@@ -2158,7 +2158,7 @@ export class UI {
 						${ row( kb( 'interact' ), 'Interact<small>Take / leave the ROV</small>' ) }
 						${ row( 'Right click', 'ROV menu<small>Plonger, caméra, projecteurs</small>' ) }
 						${ row( kb( 'free_cam' ), 'Free camera<small>Free / onboard camera in the ROV</small>' ) }
-						${ row( kb( 'imu' ), 'Centrale inertielle<small>Le ROV 3D prend l\'attitude du BNO085 (WebSocket) : poussée et profondeur restent aux touches</small>' ) }
+						${ row( kb( 'imu' ), 'Centrale inertielle<small>Le ROV 3D (et le marcheur, à pied) prennent l\'attitude du BNO085 : poussée et profondeur restent aux touches</small>' ) }
 						${ row( kb( 'internal_view' ) + kb( 'chase_cam' ), 'Onboard / chase camera<small>Assign them in « Commandes du jeu »</small>' ) }
 						${ row( kb( 'pause_time' ), 'Pause time' ) }
 						${ row( kb( 'lights' ), 'Flashlight<small>ROV projectors when piloting</small>' ) }

@@ -667,7 +667,7 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 		if ( this.ui ) {
 
 			const key = KEYS.label( 'imu' );
-			this.ui.ui.toast( on ? `Centrale inertielle : armée   —   ${ key } pour rendre la main`
+			this.ui.ui.toast( on ? `Centrale inertielle : armée   —   le ROV et le marcheur suivent le capteur (${ key } pour rendre la main)`
 				: 'Centrale inertielle : arrêtée   —   les touches pilotent le ROV' );
 
 		}
@@ -718,6 +718,9 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 		const e = new Euler().setFromQuaternion( this.camera.quaternion, 'YXZ' );
 		p.yaw = e.y;
 		p.pitch = MathUtils.clamp( e.x, - 1.5, 1.5 );
+		// the bench's unit may be posing the walker: its tare moves with the pose the camera
+		// just gave it, or the drop would snap the view back to the old heading
+		p.imuRetare();
 		p.velocity.set( 0, 0, 0 );
 		const ground = Math.max( this.terrainData.heightAt( c.x, c.z ), this.colliders.groundHeightAt( c.x, c.z, c.y ) );
 		const water = this.cameraWaterHeight ?? 0;
@@ -803,6 +806,10 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 
 			this.imu.update( dt );
 			this.rovCtl.setImuAttitude( this.imu.attitude() );
+			// the same unit drives the walker, who is a control stick of its own: it tares the
+			// sensor on its heading and its look. While the pilot is aboard it is parked, so it is
+			// left alone (leaveRov() puts it back on the spot it held).
+			if ( this.player ) this.player.setImuAttitude( this.rovActive ? null : this.imu.rawAttitude() );
 
 		}
 		if ( this.real ) {

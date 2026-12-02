@@ -41,7 +41,7 @@ export const KEY_ACTIONS = [
 	{ id: 'free_cam', label: 'Caméra libre autour du ROV', group: 'rov', def: 'KeyF' },
 	{ id: 'internal_view', label: 'Vue interne (caméra de bord)', group: 'rov', def: null },
 	{ id: 'chase_cam', label: 'Caméra de suivi (accrocher / relâcher)', group: 'rov', def: null },
-	{ id: 'imu', label: 'Centrale inertielle', detail: 'orientation du ROV par le BNO085, en direct (WebSocket)', group: 'rov', def: 'KeyI' },
+	{ id: 'imu', label: 'Centrale inertielle', detail: 'orientation du ROV et du marcheur par le BNO085, en direct (WebSocket)', group: 'rov', def: 'KeyI' },
 	{ id: 'lights', label: 'Projecteurs / lampe torche', group: 'rov', def: 'KeyL' },
 	// ---- ambiance et interface
 	{ id: 'pause_time', label: 'Pause / reprise du temps', group: 'ui', def: 'KeyT' },

@@ -17,6 +17,9 @@ const _fwd = new THREE.Vector3();
 const _right = new THREE.Vector3();
 const _e = new THREE.Euler( 0, 0, 0, 'YXZ' );
 
+// shortest way round on the circle: the heading has no end (and the sensor's wraps at ±π)
+const wrapPi = ( a ) => Math.atan2( Math.sin( a ), Math.cos( a ) );
+
 // First-person walker / swimmer.
 //   walk : capsule on terrain + walkable colliders, wading slows you down
 //   swim : floats with the head at the surface; look down + forward (or dive) to dive, rise to surface
@@ -45,6 +48,7 @@ export class Player {
 		this.velocity = new THREE.Vector3();
 		this.yaw = start.yaw;
 		this.pitch = start.pitch ?? - 0.05;
+		this.roll = 0; // the horizon's list (rad): the inertial unit lays it on the sensor's
 		this.grounded = false;
 		this.bob = 0;
 		this.stepDist = 0;
@@ -61,6 +65,34 @@ export class Player {
 		this.nearRov = false;
 		this.surface = 'sand';
 		this.wasUnder = false;
+
+		// the bench's inertial unit (net/ImuBridge) as a control: while it holds, the walker's own
+		// heading and look follow the sensor. The tare is laid on the heading, the look and the
+		// horizon the walker has the instant it takes over, so switching the mode on never swings
+		// the view — and the mouse and the turn keys stand down, the way the rudder does on the frame.
+		this.imu = null; // sensor attitude (rad, the frame's own convention) or null
+		this._imuTared = false;
+		this._imuTare = { yaw: 0, pitch: 0, roll: 0 };
+
+	}
+
+	// The attitude of the bench's BNO085 (net/ImuBridge), or null to give the walker its own sight
+	// back. Switching it on (or off) re-tares on the next frame.
+	setImuAttitude( attitude ) {
+
+		this.imu = attitude || null;
+		this._imuTared = false;
+
+	}
+
+	/**
+	 * Lays the sensor's tare afresh on the pose held now. Used when the sight was moved under it —
+	 * dropping back from the free camera, for instance — so the walker does not snap back to where
+	 * the tare was taken.
+	 */
+	imuRetare() {
+
+		this._imuTared = false;
 
 	}
 
@@ -121,6 +153,32 @@ export class Player {
 		const turn = ( KEYS.down( inp, 'turn_left' ) ? 1 : 0 ) - ( KEYS.down( inp, 'turn_right' ) ? 1 : 0 );
 		if ( turn ) this.yaw += turn * TURN_RATE * dt;
 
+		// the bench's inertial unit, last word on the sight: heading, look and horizon follow the
+		// sensor, so what the mouse and the turn keys just wrote is replaced — the same arbitration
+		// as the rudder on the frame. The tare is taken once per switch-on, on the pose held here.
+		const imu = this.imu;
+		if ( imu ) {
+
+			if ( ! this._imuTared ) {
+
+				this._imuTared = true;
+				this._imuTare.yaw = this.yaw - imu.yaw;
+				this._imuTare.pitch = this.pitch + imu.pitch;
+				this._imuTare.roll = - imu.roll;
+
+			}
+			this.yaw = wrapPi( imu.yaw + this._imuTare.yaw );
+			this.pitch = THREE.MathUtils.clamp( - imu.pitch + this._imuTare.pitch, - 1.5, 1.5 );
+			this.roll = imu.roll + this._imuTare.roll;
+
+		} else if ( this.roll !== 0 ) {
+
+			// the mode is off: the horizon comes back level instead of staying tilted for good
+			this.roll *= Math.exp( - dt * 8 );
+			if ( Math.abs( this.roll ) < 1e-3 ) this.roll = 0;
+
+		}
+
 		this.nearRov = this.rovInReach();
 		if ( this.nearRov ) this.prompt = { key: KEYS.label( 'interact' ), text: 'Prendre le ROV' };
 
@@ -151,7 +209,7 @@ export class Player {
 		eye.y += this.camOff;
 		this.camera.position.copy( eye );
 		this._camY = this.camera.position.y;
-		this.camera.quaternion.setFromEuler( _e.set( this.pitch, this.yaw, 0 ) );
+		this.camera.quaternion.setFromEuler( _e.set( this.pitch, this.yaw, this.roll ) );
 
 	}
 
