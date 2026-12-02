@@ -110,7 +110,10 @@ export class App {
 		this.camera = camera;
 
 		this.input = new Input( engine.domElement );
-		this.fly = new FlyCamera( camera, engine.domElement, this.input );
+		// the free flight keeps off the seabed: the heightmap is read lazily, as it is built further
+		// down this constructor (before then there is no ground to speak of, so a very low floor)
+		this.fly = new FlyCamera( camera, engine.domElement, this.input,
+			( x, z ) => ( this.terrainData ? this.terrainData.heightAt( x, z ) : - 1e9 ) );
 		this.fly.setPose( new Vector3( 20, 6, - 20 ), Math.PI * 0.9, - 0.12 );
 
 		// ---------------------------------------------------------------- sky
@@ -296,8 +299,9 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 		// the real vehicle on the link, if one answers: its attitude poses the frame (net/RealTelemetry)
 		this.real = new RealTelemetry();
 		// the bench's BNO085, on its own switch (net/ImuBridge): the socket is only open while the
-		// mode is on, and the tare is laid on the heading the frame holds at that instant
-		this.imu = new ImuBridge( { getYaw: () => this.rovCtl.yaw, invert: this.real.invert } );
+		// mode is on; the unit is read as a pad (the rudder and the heave), never as a pose
+		this.imu = new ImuBridge( { invert: this.real.invert } );
+		this.imuSticks = null; // the pad channels of the last frame, or null while the unit is off
 		this.rovMenu = new RovMenu( {
 			camera, canvas: engine.domElement,
 			onDive: () => this.setRovCamera( 'internal' ),
@@ -656,10 +660,9 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 
 	}
 
-	// The bench's inertial unit (« Centrale inertielle », net/ImuBridge): the BNO085's attitude poses
-	// the frame over its WebSocket, the socket only living as long as the mode does. Switching on
-	// tares the heading on the frame's own, so the model never spins on the press; switching off
-	// hands roll, pitch and heading back to the keys, and the rudder picks up where the sensor left it.
+	// The bench's inertial unit (« Centrale inertielle », net/ImuBridge), read as a pad: the BNO085's
+	// list and trim drive the rudder and the heave over its WebSocket, the socket only living as long
+	// as the mode does. Switching off hands those two channels back to the keys, at once.
 	toggleImu() {
 
 		if ( ! this.imu ) return;
@@ -667,7 +670,7 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 		if ( this.ui ) {
 
 			const key = KEYS.label( 'imu' );
-			this.ui.ui.toast( on ? `Centrale inertielle : armée   —   le ROV en main pilote le ROV 3D, la marche et le vol (${ key } pour rendre la main)`
+			this.ui.ui.toast( on ? `Centrale inertielle : armée   —   roulis = tourner, tangage = monter / plonger (${ key } pour rendre la main)`
 				: 'Centrale inertielle : arrêtée   —   les touches pilotent le ROV' );
 
 		}
@@ -706,6 +709,15 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 		if ( pad.throttle ) throttle = pad.throttle;
 		if ( pad.steer ) steer = pad.steer;
 		if ( pad.vertical ) vertical = pad.vertical;
+		// and the bench's inertial unit, read as a pad: the same two channels (the list steers, the
+		// trim dives and surfaces), with the same rule — a centred vehicle leaves the keys alone
+		const imuPad = this.imuSticks;
+		if ( imuPad ) {
+
+			if ( imuPad.turn ) steer = imuPad.turn;
+			if ( imuPad.lift ) vertical = imuPad.lift;
+
+		}
 		this.rovCtl.setInput( throttle, steer, dt, vertical, sway );
 
 	}
@@ -718,9 +730,6 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 		const e = new Euler().setFromQuaternion( this.camera.quaternion, 'YXZ' );
 		p.yaw = e.y;
 		p.pitch = MathUtils.clamp( e.x, - 1.5, 1.5 );
-		// the bench's unit may be posing the walker: its tare moves with the pose the camera
-		// just gave it, or the drop would snap the view back to the old heading
-		p.imuRetare();
 		p.velocity.set( 0, 0, 0 );
 		const ground = Math.max( this.terrainData.heightAt( c.x, c.z ), this.colliders.groundHeightAt( c.x, c.z, c.y ) );
 		const water = this.cameraWaterHeight ?? 0;
@@ -798,28 +807,21 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 		G.time.value += dt;
 		if ( s.timeSpeed !== 0 ) s.timeOfDay = ( s.timeOfDay + dt * s.timeSpeed + 24 ) % 24;
 
-		// ---- the real frame on the link, before the cameras read the pose: the onboard view then
-		// follows its roll, pitch and heading, and so does the model seen from the free camera
-		// the bench's unit first: its attitude, when it is fresh, is the one the frame keeps — the
-		// link's own handover then stands aside rather than fighting it
+		// ---- the bench's inertial unit, read as a pad: its two sticks are the rudder and the heave,
+		// the same channels the keys and the cockpit's pad write. Nothing is posed from it, so the
+		// heading stays the frame's own and the views keep their own aim.
 		if ( this.imu ) {
 
 			this.imu.update( dt );
-			this.rovCtl.setImuAttitude( this.imu.attitude() );
-			// the same unit drives the walker, who is a control stick of its own: it tares the
-			// sensor on its heading and its look. While the pilot is aboard it is parked, so it is
-			// left alone (leaveRov() puts it back on the spot it held).
-			if ( this.player ) this.player.setImuAttitude( this.rovActive ? null : this.imu.rawAttitude() );
-			// and the free flight: the ROV held in the hand steers the eye while it flies — the
-			// keys only translate along that aim. Every view has its own tare, so switching between
-			// them never swings the camera.
-			if ( this.fly ) this.fly.setImuAttitude( this.freeCam ? this.imu.rawAttitude() : null );
+			this.imuSticks = this.imu.sticks();
+			if ( this.player ) this.player.setImuSticks( this.imuSticks );
+			if ( this.fly ) this.fly.setImuSticks( this.imuSticks );
 
 		}
 		if ( this.real ) {
 
 			this.real.update( dt );
-			this.rovCtl.setExternalAttitude( this.rovCtl.imu ? null : this.real.attitude() );
+			this.rovCtl.setExternalAttitude( this.real.attitude() );
 
 		}
 

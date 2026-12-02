@@ -41,7 +41,7 @@ export const KEY_ACTIONS = [
 	{ id: 'free_cam', label: 'Caméra libre autour du ROV', group: 'rov', def: 'KeyF' },
 	{ id: 'internal_view', label: 'Vue interne (caméra de bord)', group: 'rov', def: null },
 	{ id: 'chase_cam', label: 'Caméra de suivi (accrocher / relâcher)', group: 'rov', def: null },
-	{ id: 'imu', label: 'Centrale inertielle', detail: 'le ROV en main pilote le ROV 3D, le marcheur et le vol libre (WebSocket)', group: 'rov', def: 'KeyI' },
+	{ id: 'imu', label: 'Centrale inertielle', detail: 'manette : roulis = tourner, tangage = monter / plonger (WebSocket)', group: 'rov', def: 'KeyI' },
 	{ id: 'lights', label: 'Projecteurs / lampe torche', group: 'rov', def: 'KeyL' },
 	// ---- ambiance et interface
 	{ id: 'pause_time', label: 'Pause / reprise du temps', group: 'ui', def: 'KeyT' },

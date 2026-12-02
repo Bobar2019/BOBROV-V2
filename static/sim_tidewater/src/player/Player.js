@@ -17,9 +17,6 @@ const _fwd = new THREE.Vector3();
 const _right = new THREE.Vector3();
 const _e = new THREE.Euler( 0, 0, 0, 'YXZ' );
 
-// shortest way round on the circle: the heading has no end (and the sensor's wraps at ±π)
-const wrapPi = ( a ) => Math.atan2( Math.sin( a ), Math.cos( a ) );
-
 // First-person walker / swimmer.
 //   walk : capsule on terrain + walkable colliders, wading slows you down
 //   swim : floats with the head at the surface; look down + forward (or dive) to dive, rise to surface
@@ -48,7 +45,6 @@ export class Player {
 		this.velocity = new THREE.Vector3();
 		this.yaw = start.yaw;
 		this.pitch = start.pitch ?? - 0.05;
-		this.roll = 0; // the horizon's list (rad): the inertial unit lays it on the sensor's
 		this.grounded = false;
 		this.bob = 0;
 		this.stepDist = 0;
@@ -66,36 +62,18 @@ export class Player {
 		this.surface = 'sand';
 		this.wasUnder = false;
 
-		// the bench's inertial unit (net/ImuBridge) as a control: while it holds, the walker's own
-		// heading and look follow the sensor. The tare is laid on the heading, the look and the
-		// horizon the walker has the instant it takes over, so switching the mode on never swings
-		// the view — and the mouse and the turn keys stand down, the way the rudder does on the frame.
-		this.imu = null; // sensor attitude (rad, the frame's own convention) or null
-		this._imuTared = false;
-		this._imuTare = { yaw: 0, pitch: 0, roll: 0 };
+		// the bench's inertial unit (net/ImuBridge) as a pad: its two sticks drive the walker the way
+		// « Tourner » and « Monter / Plonger » do — the list turns, the trim climbs or dives while
+		// swimming. The sight itself stays the mouse's, so the walker never has to hold the vehicle
+		// still to look around.
+		this.sticks = null; // { turn, lift } in -1..1, or null while the unit is not driving
 
 	}
 
-	// The attitude of the bench's BNO085 (net/ImuBridge), or null to give the walker its own sight
-	// back. Called every frame with the very same sample while the unit holds: only a change of
-	// sample starts a new tare — re-taring on every frame would cancel each step and leave the
-	// walker's heading frozen where it stood when the mode was armed.
-	setImuAttitude( attitude ) {
+	/** The bench's pad channels (net/ImuBridge), or null to give the keys back. */
+	setImuSticks( sticks ) {
 
-		const next = attitude || null;
-		if ( next !== this.imu ) this._imuTared = false;
-		this.imu = next;
-
-	}
-
-	/**
-	 * Lays the sensor's tare afresh on the pose held now. Used when the sight was moved under it —
-	 * dropping back from the free camera, for instance — so the walker does not snap back to where
-	 * the tare was taken.
-	 */
-	imuRetare() {
-
-		this._imuTared = false;
+		this.sticks = sticks || null;
 
 	}
 
@@ -152,37 +130,12 @@ export class Player {
 		this.yaw -= look.x * 0.0022;
 		this.pitch = THREE.MathUtils.clamp( this.pitch - look.y * 0.0022, - 1.5, 1.5 );
 		// « Tourner à gauche / à droite » also swings the walker and the swimmer: the same two
-		// commands as the ROV's rudder, and the lateral keys only slide (see updateWalk/Swim)
-		const turn = ( KEYS.down( inp, 'turn_left' ) ? 1 : 0 ) - ( KEYS.down( inp, 'turn_right' ) ? 1 : 0 );
+		// commands as the ROV's rudder, and the lateral keys only slide (see updateWalk/Swim).
+		// The bench's pad has the last word on the list, exactly like the pad on the frame: a
+		// centred stick never fights the keys, a laid-down one writes the turn.
+		let turn = ( KEYS.down( inp, 'turn_left' ) ? 1 : 0 ) - ( KEYS.down( inp, 'turn_right' ) ? 1 : 0 );
+		if ( this.sticks && this.sticks.turn ) turn = this.sticks.turn;
 		if ( turn ) this.yaw += turn * TURN_RATE * dt;
-
-		// the bench's inertial unit, last word on the sight: heading, look and horizon follow the
-		// sensor, so what the mouse and the turn keys just wrote is replaced — the same arbitration
-		// as the rudder on the frame. The tare is taken once per switch-on, on the pose held here.
-		// The horizon takes the list the other way round from the hull's roll: the hull lays its
-		// starboard down, the eye sees the ground rise on that side, so the eye turns opposite.
-		const imu = this.imu;
-		if ( imu ) {
-
-			if ( ! this._imuTared ) {
-
-				this._imuTared = true;
-				this._imuTare.yaw = this.yaw - imu.yaw;
-				this._imuTare.pitch = this.pitch + imu.pitch;
-				this._imuTare.roll = this.roll + imu.roll;
-
-			}
-			this.yaw = wrapPi( imu.yaw + this._imuTare.yaw );
-			this.pitch = THREE.MathUtils.clamp( - imu.pitch + this._imuTare.pitch, - 1.5, 1.5 );
-			this.roll = - imu.roll + this._imuTare.roll;
-
-		} else if ( this.roll !== 0 ) {
-
-			// the mode is off: the horizon comes back level instead of staying tilted for good
-			this.roll *= Math.exp( - dt * 8 );
-			if ( Math.abs( this.roll ) < 1e-3 ) this.roll = 0;
-
-		}
 
 		this.nearRov = this.rovInReach();
 		if ( this.nearRov ) this.prompt = { key: KEYS.label( 'interact' ), text: 'Prendre le ROV' };
@@ -214,7 +167,7 @@ export class Player {
 		eye.y += this.camOff;
 		this.camera.position.copy( eye );
 		this._camY = this.camera.position.y;
-		this.camera.quaternion.setFromEuler( _e.set( this.pitch, this.yaw, this.roll ) );
+		this.camera.quaternion.setFromEuler( _e.set( this.pitch, this.yaw, 0 ) );
 
 	}
 
@@ -328,11 +281,13 @@ export class Player {
 		if ( KEYS.down( inp, 'strafe_left' ) ) wish.sub( _right );
 		if ( KEYS.down( inp, 'rise' ) ) wish.y += 1;
 		if ( KEYS.down( inp, 'dive' ) ) wish.y -= 1;
+		// the bench's pad: the trim climbs and dives, exactly like « Monter / Plonger »
+		if ( this.sticks && this.sticks.lift ) wish.y += this.sticks.lift;
 		if ( wish.lengthSq() > 0 ) wish.normalize();
 
 		const atSurface = this.floating && p.y > surfaceY - 0.45;
 		// at the surface the forward key along a level view keeps you on top; looking down dives
-		if ( atSurface && wish.y > - 0.25 && ! KEYS.down( inp, 'dive' ) ) wish.y = Math.max( wish.y, 0 );
+		if ( atSurface && wish.y > - 0.25 && ! KEYS.down( inp, 'dive' ) && ! ( this.sticks && this.sticks.lift < 0 ) ) wish.y = Math.max( wish.y, 0 );
 
 		const sprint = KEYS.down( inp, 'sprint' );
 		const speed = sprint ? 2.5 : 1.5;

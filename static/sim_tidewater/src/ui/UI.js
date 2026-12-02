@@ -2158,7 +2158,7 @@ export class UI {
 						${ row( kb( 'interact' ), 'Interact<small>Take / leave the ROV</small>' ) }
 						${ row( 'Right click', 'ROV menu<small>Plonger, caméra, projecteurs</small>' ) }
 						${ row( kb( 'free_cam' ), 'Free camera<small>Free / onboard camera in the ROV</small>' ) }
-						${ row( kb( 'imu' ), 'Centrale inertielle<small>Le ROV tenu en main devient la télécommande : il oriente le ROV 3D, la marche et le vol libre. Poussée et profondeur restent aux touches</small>' ) }
+						${ row( kb( 'imu' ), 'Centrale inertielle<small>Le ROV tenu en main sert de manette : le roulis fait tourner, le tangage fait monter ou plonger — pour le ROV, la marche et le vol libre. La visée reste à la souris</small>' ) }
 						${ row( kb( 'internal_view' ) + kb( 'chase_cam' ), 'Onboard / chase camera<small>Assign them in « Commandes du jeu »</small>' ) }
 						${ row( kb( 'pause_time' ), 'Pause time' ) }
 						${ row( kb( 'lights' ), 'Flashlight<small>ROV projectors when piloting</small>' ) }
@@ -2892,7 +2892,7 @@ export class UI {
 			: state === 'wait' ? 'IMU : EN ATTENTE' : '';
 		// the tooltip names the key that switches it, as the player assigned it
 		this.imuEl.dataset.tip = state === 'live'
-			? `Attitude du BNO085 en direct : le ROV 3D suit la centrale (${ KEYS.label( 'imu' ) } pour rendre la main)`
+			? `Manette inertielle : le roulis tourne, le tangage monte et plonge (${ KEYS.label( 'imu' ) } pour rendre la main)`
 			: 'Centrale inertielle armée, aucune trame reçue : les commandes clavier gardent le ROV';
 	
 	}

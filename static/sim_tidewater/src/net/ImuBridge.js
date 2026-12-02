@@ -1,29 +1,30 @@
-// The bench's inertial unit, live. The BNO085 rides in the telemetry frame the cockpit already
-// decodes (app/protocol.py: quat = w, x, y, z); /api/sim/imu republishes it over a WebSocket, and
-// this bridge poses the simulated frame with it while « Centrale inertielle » is on. Nothing is
-// connected the rest of the time: the socket is opened on the switch and closed on it.
+// The bench's inertial unit, live, as a game pad. The BNO085 rides in the telemetry frame the
+// cockpit already decodes (app/protocol.py: quat = w, x, y, z); /api/sim/imu republishes it over a
+// WebSocket, and this bridge turns it into two sticks while « Centrale inertielle » is on. Nothing
+// is connected the rest of the time: the socket is opened on the switch and closed on it.
 //
-// Only the attitude comes from the sensor. The thrusters, the depth and the sea stay the
-// simulator's: RovController keeps the surge, the sway and the heave, and hands the frame back to
-// its own trim the moment no fresh frame arrives. The eyes are consumers too — the walker on foot
-// (Player) and the free flight (FlyCamera) take the sensor's heading, aim and horizon as their
-// control, taring them on their own pose, and drop back to the mouse as soon as the frames stop.
-// Held in the hand, the vehicle is a remote control: what it does on the bench, the views do here.
+// The two axes are the pad's, not the frame's: the list of the vehicle in the hand steers (roll
+// to starboard turns to starboard), its trim dives and surfaces (nose up climbs) — the same two
+// channels the rudder keys and « Monter / Plonger » write. The heading itself is never used: no
+// tare, no absolute pose, so the model keeps its own compass and nothing spins on the switch. The
+// walker (Player) and the free flight (FlyCamera) read the same two sticks; the mouse keeps the
+// sight, and the keys keep the surge, the sway and the gaze.
 //
-// The first usable frame after switching on is a tare: whatever heading the sensor reads on the
-// bench becomes the heading the model had at that instant, so taking the unit over never spins the
-// frame. Every later frame is a delta from there, which is also what keeps the model's own compass
-// (absolute, in the scene's world) usable.
+// A dead band around level keeps a hand at rest from steering, and the full deflection is reached
+// well before the vehicle is on its side (STICK_FULL), so the pad stays usable in the hand.
 //
-// A frame older than FRESH_MS releases the frame altogether — an unplugged probe, a silent serial
-// link or a dropped socket must not freeze the model. The socket itself is retried on its own.
+// A frame older than FRESH_MS releases everything: sticks() turns null, the keys have the channels
+// back, and an unplugged probe, a silent serial link or a dropped socket never freezes the model.
+// The socket itself is retried on its own.
 
-import { decode, ROLL_SIGN, PITCH_SIGN, YAW_SIGN } from './RealTelemetry.js';
+import { decode } from './RealTelemetry.js';
 
 const PATH = '/api/sim/imu';
-const FRESH_MS = 500; // a frame older than this and the keys have the attitude back
+const FRESH_MS = 500; // a frame older than this and the keys have the sticks back
 const RETRY_MS = 1500; // reconnection cadence while the mode is on and the socket is down
 const SMOOTH_HZ = 12; // slerp toward the newest sample (~80 ms: the network's jitter, not the motion)
+const STICK_DEAD = 0.06; // rad (~3.4°): a hand at rest steers nothing
+const STICK_FULL = 0.45; // rad (~26°) laid down = full deflection
 
 const clamp = ( v, a, b ) => ( v < a ? a : v > b ? b : v );
 const wrapPi = ( a ) => Math.atan2( Math.sin( a ), Math.cos( a ) );
@@ -33,6 +34,15 @@ const norm = ( q ) => {
 	return n > 0 ? [ q[ 0 ] / n, q[ 1 ] / n, q[ 2 ] / n, q[ 3 ] / n ] : [ 1, 0, 0, 0 ];
 
 };
+
+/** One stick axis: dead band at rest, full deflection before the vehicle is on its side. */
+function stickAxis( rad ) {
+
+	const a = Math.abs( rad );
+	if ( a <= STICK_DEAD ) return 0;
+	return Math.sign( rad ) * Math.min( 1, ( a - STICK_DEAD ) / ( STICK_FULL - STICK_DEAD ) );
+
+}
 
 /** The endpoint on the page's own origin: `wss` behind the HTTPS listener WebGPU needs. */
 function endpoint() {
@@ -45,32 +55,28 @@ function endpoint() {
 export class ImuBridge {
 
 	/**
-	 * @param {object}   options
-	 * @param {function} options.getYaw  the frame's heading right now — the tare's base
-	 * @param {object}   options.invert  the scene's axis sense, shared with RealTelemetry
+	 * @param {object} options
+	 * @param {object} options.invert  the scene's axis sense, kept for the settings; the sticks
+	 *                                 read the hand's own gesture and are never re-inverted
 	 */
-	constructor( { getYaw = null, invert = null } = {} ) {
+	constructor( { invert = null } = {} ) {
 
-		this.active = false; // the switch: off, nothing is connected and nothing is posed
+		this.active = false; // the switch: off, nothing is connected and nothing is driven
 		this.state = 'off'; // 'off' | 'waiting' (socket up, no usable frame) | 'live'
-		this.invert = invert; // live reference: the settings' switches apply at once
+		this.invert = invert; // live reference: the settings' switches stay readable
 
-		this._getYaw = getYaw;
 		this._ws = null;
 		this._gen = 0; // a late event from a closed socket is ignored
 		this._retryAt = 0;
 		this._at = 0; // performance.now() of the last usable frame
 		this._heard = false; // a sample has been held since the switch-on
-		this._tared = false; // the first usable frame of this switch-on is the tare
-		this._tare = 0; // sensor yaw → model heading at the tare
 
 		this._q = null; // smoothed sensor quaternion [w, x, y, z]
 		this._target = null; // the newest sample
 		this._euler = null; // quaternion-less payload: { roll, pitch, yaw } (rad)
 		this._eulerAt = null; // the smoothed one, while the payload carries angles
 
-		this._out = { roll: 0, pitch: 0, yaw: 0 }; // what the controller is handed (tared)
-		this._raw = { roll: 0, pitch: 0, yaw: 0 }; // the sensor's own, untared: the walker tares itself
+		this._stick = { turn: 0, lift: 0 }; // -1..1, the pad's two channels (see sticks())
 
 	}
 
@@ -96,14 +102,14 @@ export class ImuBridge {
 
 	}
 
-	/** Drops every sample held: the next frame after a switch-on starts the tare afresh. */
+	/** Drops every sample held: the sticks go back to rest on the next frame. */
 	_forget() {
 
 		this._heard = false;
-		this._tared = false;
 		this._at = 0;
-		this._tare = 0;
 		this._q = this._target = this._euler = this._eulerAt = null;
+		this._stick.turn = 0;
+		this._stick.lift = 0;
 		this.state = this.active ? 'waiting' : 'off';
 
 	}
@@ -134,39 +140,22 @@ export class ImuBridge {
 
 		const raw = this._target ? decode( this._q ) : this._eulerAt;
 		if ( ! raw ) return;
-		const roll = this._sign( 'roll' ) * ROLL_SIGN * raw.roll;
-		const pitch = this._sign( 'pitch' ) * PITCH_SIGN * raw.pitch;
-		const yaw = this._sign( 'heading' ) * YAW_SIGN * raw.yaw;
 
-		// the tare: the first frame names the heading the model already has on the bench
-		if ( ! this._tared ) {
-
-			this._tared = true;
-			this._tare = this._base() - yaw;
-
-		}
-
-		this._raw.roll = roll;
-		this._raw.pitch = pitch;
-		this._raw.yaw = yaw;
-
-		this._out.roll = roll;
-		this._out.pitch = pitch;
-		this._out.yaw = wrapPi( yaw + this._tare );
+		// the hand's own gesture, not the scene's axis sense: rolling the vehicle to starboard turns
+		// to starboard (the controller's steer is positive to port), lifting the nose climbs (its
+		// vertical is positive towards the surface). The heading is not a stick: it is left alone.
+		this._stick.turn = - stickAxis( raw.roll );
+		this._stick.lift = stickAxis( raw.pitch );
 
 	}
 
-	/** The attitude to pose the frame with (rad, the controller's own convention), or null. */
-	attitude() {
+	/**
+	 * The pad's two channels, -1..1, or null while no fresh frame holds them:
+	 * `turn` positive to port (the frame's steer), `lift` positive towards the surface (its heave).
+	 */
+	sticks() {
 
-		return this.active && this.state === 'live' ? this._out : null;
-
-	}
-
-	/** The sensor's own attitude, untared (rad, the same convention): for a consumer with its own tare. */
-	rawAttitude() {
-
-		return this.active && this.state === 'live' ? this._raw : null;
+		return this.active && this.state === 'live' ? this._stick : null;
 
 	}
 
@@ -274,20 +263,6 @@ export class ImuBridge {
 
 		this._at = performance.now();
 		this._heard = true;
-
-	}
-
-	/** The model's heading when the unit takes over: the tare's base. */
-	_base() {
-
-		const yaw = this._getYaw ? Number( this._getYaw() ) : 0;
-		return Number.isFinite( yaw ) ? wrapPi( yaw ) : 0;
-
-	}
-
-	_sign( axis ) {
-
-		return this.invert && this.invert[ axis ] ? - 1 : 1;
 
 	}
 
