@@ -33,5 +33,6 @@ deploy/tls/
 # Divers
 *.bak
 *.log
+*.bundle
 /.tmp_*
 .DS_Store

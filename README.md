@@ -11,7 +11,8 @@ BOBROV-V2 est le cockpit embarqué de **cockpit-lite-rov**, destiné au pilotage
 - Gestion multi-manettes via la Web Gamepad API, associations persistées par `Gamepad.id`.
 - Liaison série robuste avec l'ESP32-S3 : commandes, télémétrie et reconnexion automatique.
 - Gestion réseau locale, médiathèque vidéo et maintenance du service depuis l'interface.
-- Sub Simulator : simulateur 3D **Tidewater** (moteur de rendu WebGPU maison, licence MIT) servi en page autonome sous `/sim_tidewater/`.
+- Rapports de bug : page autonome `/Rapport_bug/bugs.html`, module flottant 🐛 dans le cockpit et API `/api/bugs` (le fichier de données reste inaccessible en HTTP).
+- Sub Simulator : scène 3D **Tidewater** (moteur WebGPU maison, licence MIT) servie en page autonome sous `/sim_tidewater/`, où le ROV est piloté en cinématique avec la télémétrie réelle et un contrôle manette dédié.
 - Support du head-tracker BLE HID **BOB BL AR**.
 
 ## Architecture
@@ -25,7 +26,7 @@ Le backend repose sur Python **3.11 ou supérieur** (validé également avec des
 - `app/config.py` gère `config.json` : valeurs par défaut, validation stricte, fusion des clés manquantes et écriture atomique.
 - `app/serial_link.py` communique avec l'ESP32-S3 sur `/dev/serial0` (921600 bauds par défaut) dans un thread dédié.
 - `app/video.py` expose les caméras V4L2 en MJPEG sans réencodage intermédiaire.
-- `app/network.py`, `app/videos.py` et `app/routers/` regroupent les API réseau, médiathèque, configuration, système et assets du simulateur.
+- `app/network.py`, `app/videos.py` et `app/routers/` regroupent les API réseau, médiathèque, configuration, système et rapports de bug.
 
 La télémétrie est actuellement consultée par API HTTP (`/api/system/telemetry`). Les WebSockets font partie de l'évolution prévue mais ne sont pas encore un transport applicatif actif : le README ne les présente donc pas comme disponibles.
 
@@ -33,7 +34,7 @@ La télémétrie est actuellement consultée par API HTTP (`/api/system/telemetr
 
 Le frontend est une SPA HTML/CSS/JavaScript natif, sans framework. `static/app.js` gère le cockpit, les caméras, le HUD Canvas, les enregistrements, les paramètres et les manettes.
 
-Le dossier `static/sim_tidewater/` contient le Sub Simulator : le jeu 3D **Tidewater** (île, océan, bateau et pêche) récupéré de <https://github.com/dgreenheck/tidewater> et servi tel quel. Le projet d'origine est un jeu WebGPU écrit en modules ES natifs (moteur maison, sans Three.js ni dépendance npm) : seuls les chemins d'assets ont été rendus relatifs à la page. La page du SPA charge le jeu dans une iframe à la demande, pour isoler son contexte GPU, clavier et audio. Crédits et licence MIT : Paramètres → Sub Simu.
+Le dossier `static/sim_tidewater/` contient le Sub Simulator, dérivé du jeu 3D **Tidewater** (île, océan, faune) récupéré de <https://github.com/dgreenheck/tidewater> : un moteur WebGPU maison écrit en modules ES natifs (sans Three.js ni dépendance npm), dont les modèles sont servis sous `static/sim_tidewater/models/`. Le bateau et la pêche d'origine ont été retirés : le véhicule pilotable est le **ROV** (`bob_rov_3D.glb` + `projecteur.glb` et ses projecteurs dynamiques), piloté en cinématique, avec la télémétrie réelle du cockpit en overlay HUD et un bloc de contrôle manette dédié (`input.sim_gamepad`, édité dans Paramètres → Manette). La page du SPA charge la scène dans une iframe à la demande, pour isoler son contexte GPU, clavier et audio. Crédits et licence MIT : Paramètres → Sub Simu.
 
 ### Accès HTTPS (port 8443) et WebGPU
 
@@ -94,9 +95,12 @@ Sur Raspberry Pi OS Lite :
 
 ```bash
 sudo apt update
-sudo apt install -y python3 python3-venv python3-dev build-essential \
-  libgl1-mesa-glx libglib2.0-0 libatlas-base-dev v4l-utils
+sudo apt install -y python3 python3-venv ffmpeg
 ```
+
+`ffmpeg` est le seul outil externe requis par le backend : aperçus de la médiathèque (`app/videos.py`) et enregistrement 3D (`app/stereo.py`). Les caméras sont pilotées directement par ioctls V4L2 en bibliothèque standard : ni OpenCV, ni GLib, ni BLAS ne sont nécessaires. `v4l-utils` reste optionnel, pour inspecter les périphériques à la main (`v4l2-ctl --list-devices`).
+
+Les dépendances Python disposent de wheels `aarch64` pour les versions de Python livrées avec Raspberry Pi OS : `python3-dev` et `build-essential` ne sont pas requis.
 
 Cloner le dépôt, puis installer les dépendances Python :
 
@@ -151,13 +155,15 @@ Le harnais du simulateur est disponible depuis son interface. Les essais de rend
 
 ```text
 app/                 Backend FastAPI, configuration, série, vidéo et routeurs
-static/              SPA cockpit, HUD Canvas et simulateur Tidewater
+static/              SPA cockpit, HUD Canvas et scène 3D Tidewater
+Rapport_bug/         Page de rapports de bug et son module flottant
 tests/               Tests automatisés Python
 deploy/              Unité systemd, règle udev WebHID et script de certificat TLS
 videos/.gitkeep      Répertoire de médias local, vide dans Git
 logs/.gitkeep        Répertoire de logs local, vide dans Git
 run.sh               Lance Uvicorn depuis l'environnement virtuel
 requirements.txt     Dépendances Python
+etat_simulation_3D.md  État technique du simulateur 3D (modèle, moteur, contrôles)
 ```
 
 ## Données locales exclues de Git

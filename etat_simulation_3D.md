@@ -74,8 +74,8 @@ static/sim_tidewater/
 │   │                             scene/, geometry/, loaders/GLTFLoader.js, constants.js
 │   ├── player/                   RovController.js, RovCameras.js, Player.js (marcheur/nageur), FlyCamera.js
 │   ├── world/                    RovModel.js, Terrain*, Reef/, Vegetation/, Village/, wildlife/, marine/, Fish, …
-│   ├── ocean/                    OceanFFT, WaterSurface, WaterMaterial, WaterQuery, ShoreWaves, ShoreSim,
-│   │                             SurfFoam, Caustics, Breakers, SeaDetail, RefractionPass, UnderwaterLighting
+│   ├── ocean/                    OceanFFT, WaterSurface, WakeSim, SeaCurrent, WaterMaterial, WaterQuery, ShoreWaves,
+│   │                             ShoreSim, SurfFoam, Caustics, Breakers, SeaDetail, RefractionPass, UnderwaterLighting
 │   ├── sky/, post/, materials/   ciel/atmosphère, PostFX/GTAO/MotionBlur/TemporalUpscale/Underwater, matériaux
 │   ├── fx/                       Spray.js, MarineSnow.js, AirMotes.js
 │   ├── ui/                       ui.css, telemetry.css, UI.js (panneau/rail/aide), AppUI.js (onglets),
@@ -100,7 +100,7 @@ Ancien emplacement supprimé : `static/sim/` (simulateur Three.js : `sim.js`, `s
 
 **Autres modèles du jeu** : `static/sim_tidewater/models/props/`, `characters/` (`joe.glb`, `marta.glb`), `debris/` (bois flotté photoscanné, lambis…), `whale/` (baleine + textures).
 
-**Bibliothèque à la racine du dépôt** — `models/` (`bob_rov_3D.glb`, `projecteur.glb`, `surface2.jpg`, `scene/*.glb` : guppy, thon, tortue, esturgeon, baleine bleue, épave, herbier, néon) — contient des copies **identiques** (md5 vérifié pour le ROV et le projecteur) mais **n'est servie par aucune route** actuellement : vestige de l'ancienne API de bibliothèque/upload. Ne pas la supposer accessible en HTTP.
+**Bibliothèque à la racine — supprimée.** L'ancien dossier `models/` (`bob_rov_3D.glb`, `projecteur.glb`, `surface2.jpg`, `scene/*.glb` : guppy, thon, tortue, esturgeon, baleine bleue, épave, herbier, néon) ne servait aucune route et dupliquait les modèles du jeu (md5 identiques pour le ROV et le projecteur) : vestige de l'ancienne API de bibliothèque/upload, il a été retiré. Seul `static/sim_tidewater/models/` fait foi.
 
 ---
 
@@ -144,13 +144,28 @@ Ancien emplacement supprimé : `static/sim/` (simulateur Three.js : `sim.js`, `s
 - **Tenue de surface (verrouillage)** : la hauteur d'eau sous le ROV vient d'une requête GPU (`WaterQuery`, slot `'rov'`, un point sous la coque), donc bruitée et rafraîchie par paquets. Elle est lissée par un **ressort critique ω = 7 rad/s** (`surface`, `surfaceVel`), avec recollage immédiat si l'écart dépasse 1,5 m (téléportation). `meanLevel` suit le niveau moyen de la mer (constante de temps 0,6 s⁻¹ à flot, 0,1 s⁻¹ plongé : une coque plongée est une plateforme stable).
 - **Effacement de la houle** : `ride = clamp(1 − depth / 0,5, 0, 1)` → la houle porte le ROV à flot et disparaît dans les 50 premiers centimètres de plongée. `level = meanLevel + (surface − meanLevel)·ride`, puis `position.y = level − floatDraft − depth`. `level` est exposé aux instruments embarqués.
 - **Assiette** : tangage `−vertical·10° + vitesse·0,6°`, roulis `−steer·6°`, lissés à 2,5 s⁻¹ (nez piqueur à la descente, gîte dans le virage).
+- **Courant et instabilité** : `current` (m/s sur X/Z monde, écrit par `App` depuis `SeaCurrent`) est ajouté à la vitesse pour translater `position`, donc la coque dérive à flot comme immergée ; le même courant ajoute un wobble de ±0,6° sur tangage/roulis, appliqué au quaternion seulement (voir « Courant » plus bas).
 - **Pose externe (ROV réel)** : `setExternalAttitude(attitude|null)` ; le mélange passe par `_extWeight` (rampe 5 s⁻¹). Au premier handover le cap est aligné sur celui de la télémétrie (`_yawOffset = π`, décalage du compas du simulateur), ensuite il est suivi en delta pour ne pas défaire un virage fait aux touches. La reprise par le clavier est décidée **côté télémétrie** : à plat (< 5° de roulis/tangage) et immobile (< 2°/s) pendant 0,5 s.
 
 ### Sillage
 
-**Il n'y a pas de sillage dynamique aujourd'hui.** `WaterSurface.wake` reste `null` en permanence (aucune affectation dans tout le dépôt) : les branches WGSL `wakeDisplacement()` / `wakeFragment()` existent dans `ocean/WaterSurface.js` et `ocean/WaterQuery.js`, mais sont compilées hors du shader tant qu'aucun producteur de sillage n'est branché. Aucun module `WakeSim` n'existe.
+Le sillage est **actif** depuis `chantier-v4`. `ocean/WakeSim.js` (module `wake`, bloc d'uniformes `WakeTrail`) et son instance `WaterSurface.wake` fournissent les deux fonctions que le shader d'eau attend : `wakeDisplacement()` (déplacement vertical + choppiness, lu aussi par `WaterQuery.heightModule`) et `wakeFragment()` (`.slopes`, `.foam`, `.aeration`). Le shader est composé **une seule fois** au premier accès, d'où l'option `wake = true` du constructeur de `WaterSurface` (`?noWake` pour la couper) : l'instance doit exister avant la première frame, c'est `App` qui la nourrit ensuite.
 
-Ce qui tourne réellement sur l'eau : `OceanFFT` (houle spectrale), `ShoreWaves` (déferlantes près du rivage), `ShoreSim` (humidité du sable, écume), `SurfFoam`, `Caustics`, `SeaDetail`, réfraction, éclairage sous-marin. `fx/Spray.js` est instancié mais n'est plus alimenté que par la faune (`reef.setSpray`) : plus d'embruns de proue, le bateau étant retiré.
+Producteur CPU (12 emplacements `vec4f` = `x, z, âge, force`, pas de texture ni de render target) :
+
+- **1 tête vivante** (slot 0, la coque) + **11 points posés** tous les **0,8 m** parcourus, les plus récents en tête, vie **6 s** ; un emplacement libre porte un âge `−1` et arrête la boucle WGSL.
+- `strength` = présence en surface, `1 − smoothstep(0,08 m ; 0,5 m ; depth)` lissé à 2,5 s⁻¹ : **une coque qui plonge cesse d'émettre en quelques dixièmes de seconde**, les points déjà posés s'éteignent en 6 s (mesuré : `strength` 1 → 0 et `points` 11 → 0 à 4,3 m de profondeur).
+- Vitesse de référence = `velocity` **+ courant** : un cadre tenu immobile dans le courant laisse quand même sa bande (force plafonnée à 1,6 m/s).
+- Rendu : bande d'écume qui s'élargit avec l'âge (`0,42 + 0,36·âge` m) + **anneaux** dont la crête voyage à `1,5 · âge` m/s (paquet qui s'élargit aussi, donc les cercles se croisent derrière la coque), hauteur ±0,3 m et pente associée.
+- Coût borné par un **early-out à 18 m** de la coque (un `dot`) avant la boucle de 11 segments : ~4 % d'images/s sur Chrome/Metal (34,3 contre 35,6 sans sillage, même cadrage).
+
+`fx/Spray.js` reste sans alimentation de proue : pas d'embruns, le bateau étant retiré.
+
+### Courant
+
+`ocean/SeaCurrent.js` porte **un vecteur de courant global** (`Vector2` sur les axes monde X et Z, m/s) : vitesse moyenne **0,24 m/s** (~0,47 nœud) au cap 0,85 rad, modulée par deux rafales (~50 s et ~23 s) et un lent balancement de cap (~90 s), si bien qu'une dérive ne suit jamais une droite. `?current=` l'échelle, `?current=0` rend la mer immobile.
+
+`App._frame()` l'avance puis le copie dans `RovController.current` ; le contrôleur l'ajoute à sa propre vitesse pour translater `position` — donc **à flot comme immergé, en vol libre comme aux commandes** (mesuré : 0,61 m en 2 s sans propulseurs, ~0,2 m/s à 4 m de profondeur). Le courant ajoute enfin un **wobble d'assiette** (±0,62° max, deux sinus non harmoniques par axe, 1,7/2,9 Hz en tangage, 1,3/3,7 Hz en roulis), appliqué au **quaternion seul** — jamais au trim — et annulé quand une trame réelle tient l'attitude (`_extWeight`). Il est lisible sur la télémétrie (tangage en degrés, index de roulis) : mesuré 0,61° sur le mesh.
 
 ---
 
@@ -260,8 +275,8 @@ Le simulateur ne réécrit jamais `config.json` : le mapping s'édite dans le co
 
 1. **Pas de Three.js** dans le simulateur : `THREE` est l'alias local de `src/engine/index.js` (WebGPU). Les fichiers `static/sim/vendor/*` ont été supprimés.
 2. **Le bateau n'existe plus** : le véhicule est le ROV (`bob_rov_3D.glb` + `projecteur.glb`), pilotable en cinématique.
-3. **Pas de sillage** : `WaterSurface.wake` est null, les fonctions WGSL de wake sont dormantes ; tout ajout de sillage suppose d'écrire un producteur et de l'affecter.
-4. **Les modèles de `models/` (racine) ne sont pas servis** : seul `static/` est monté. Les modèles du jeu vivent dans `static/sim_tidewater/models/`.
+3. **Le sillage est un module, pas une texture** : `WaterSurface.wake` porte une instance de `WakeSim` (créée avec la surface, `?noWake` pour l'ôter) et `App._frame()` la nourrit chaque frame **après** `rovCtl.update()` ; le shader d'eau est figé au premier build, donc brancher un sillage plus tard demande un module déjà présent. Son coût est borné par l'early-out à 18 m.
+4. **Aucun modèle à la racine du dépôt** : seul `static/` est monté, et les modèles du jeu vivent dans `static/sim_tidewater/models/`. L'ancien `models/` (copies non servies) a été supprimé.
 5. **Le simulateur ne lit dans `config.json` que** `cockpit.hud.*`, `simulator.real.invert`, `input.gamepad` (bloc du ROV) et `input.sim_gamepad` (bloc de la scène), avec `input.deadzone`, `input.expo` et `input.head_tracker.device_id` ; les autres blocs `simulator.*` (world, water, physics, life, scene) ne sont pas consommés par le code actuel.
 6. **Deux réglages distincts du sens des axes** : `cockpit.hud.invert` (HUD du cockpit sur la vidéo) et `simulator.real.invert` (pose de la scène 3D, interrupteurs « ROV réel »). Ils sont volontairement découplés.
 7. **WebGPU = contexte sécurisé** : en HTTP distant le jeu ne démarre pas ; utiliser `https://<pi>:8443` ou un tunnel SSH.

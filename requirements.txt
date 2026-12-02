@@ -5,4 +5,4 @@ fastapi>=0.115
 uvicorn[standard]>=0.30
 pyserial>=3.5
 pytest>=8.0
-httpx2>=2.13        # TestClient FastAPI/Starlette (tests d'API)
+httpx2>=2.13        # TestClient FastAPI/Starlette : paquet httpx v2 (import « httpx2 »)
