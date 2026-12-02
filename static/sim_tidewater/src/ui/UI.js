@@ -1,5 +1,7 @@
 import { icon, brandMark } from './icons.js';
 import { RovTelemetry } from './RovTelemetry.js';
+import { KeyMenu } from './KeyMenu.js';
+import { KEYS } from '../core/KeyBindings.js';
 
 // Tidewater UI: settings panel (tabs → folders → controls), HUD, help,
 // photo mode, start overlay and loader. Plain DOM, no dependencies.
@@ -1906,6 +1908,8 @@ export class UI {
 		this._buildPanel();
 		this._buildHelp();
 		this._buildStart();
+		// « Commandes du jeu » : touches relues sur le Pi, capture et enregistrement
+		this.keyMenu = new KeyMenu( { container: this.root, onToast: ( t ) => this.toast( t ) } );
 		this.tipEl = h( 'div', 'tw-tip', { role: 'tooltip', 'aria-hidden': 'true' } );
 		this.root.append( this.tipEl );
 		this.container.append( this.root );
@@ -1982,7 +1986,7 @@ export class UI {
 
 		// the one element that survives photo mode
 		this.photoHint = h( 'div', 'tw-photo-hint' );
-		this.photoHint.innerHTML = '<kbd>P</kbd><span>Exit photo mode</span>';
+		this.photoHint.innerHTML = '<kbd data-key="photo">P</kbd><span>Exit photo mode</span>';
 
 		this.root.append( hud, this.photoHint );
 
@@ -2092,17 +2096,20 @@ export class UI {
 		this.pages = h( 'div', 'tw-pages' );
 
 		const foot = h( 'footer', 'tw-panel-foot' );
-		foot.innerHTML = '<span><kbd>H</kbd>Hide</span><span><kbd>F1</kbd>Controls</span><span><kbd>P</kbd>Photo mode</span>';
+		foot.innerHTML = '<span><kbd data-key="settings">H</kbd>Hide</span><span><kbd data-key="help">F1</kbd>Controls</span><span><kbd data-key="photo">P</kbd>Photo mode</span>';
 		panel.append( head, this.tabBar, this.pages, foot );
 
 		// collapsed state: a slim rail of tab icons
 		const rail = this.rail = h( 'nav', 'tw-rail tw-glass tw-interactive', { 'aria-label': 'Settings' } );
-		const open = h( 'button', 'tw-rail-btn tw-rail-open', { type: 'button', 'aria-label': 'Open settings', 'data-tip': 'Settings (H)', 'data-tip-side': 'left', html: icon( 'sliders' ) } );
+		const open = h( 'button', 'tw-rail-btn tw-rail-open', { type: 'button', 'aria-label': 'Open settings', 'data-tip': 'Settings (H)', 'data-tip-base': 'Settings', 'data-key-tip': 'settings', 'data-tip-side': 'left', html: icon( 'sliders' ) } );
 		open.addEventListener( 'click', () => this.togglePanel( true ) );
 		this.railTabs = h( 'div', 'tw-rail-tabs' );
-		const help = h( 'button', 'tw-rail-btn', { type: 'button', 'aria-label': 'Controls', 'data-tip': 'Controls (F1)', 'data-tip-side': 'left', html: icon( 'help' ) } );
+		// « Commandes du jeu » : le même panneau que la touche F2 et le bouton de l'aide
+		const keyBtn = h( 'button', 'tw-rail-btn', { type: 'button', 'aria-label': 'Commandes du jeu', 'data-tip': 'Commandes du jeu (F2)', 'data-tip-base': 'Commandes du jeu', 'data-key-tip': 'key_menu', 'data-tip-side': 'left', html: icon( 'keyboard' ) } );
+		keyBtn.addEventListener( 'click', () => this.keyMenu.toggle() );
+		const help = h( 'button', 'tw-rail-btn', { type: 'button', 'aria-label': 'Controls', 'data-tip': 'Controls (F1)', 'data-tip-base': 'Controls', 'data-key-tip': 'help', 'data-tip-side': 'left', html: icon( 'help' ) } );
 		help.addEventListener( 'click', () => this.toggleHelp() );
-		rail.append( open, h( 'span', 'tw-rail-sep' ), this.railTabs, h( 'span', 'tw-rail-sep' ), help );
+		rail.append( open, h( 'span', 'tw-rail-sep' ), this.railTabs, h( 'span', 'tw-rail-sep' ), keyBtn, help );
 
 		this.root.append( rail, panel );
 
@@ -2110,9 +2117,12 @@ export class UI {
 
 	_buildHelp() {
 
+		// Les touches sont écrites avec data-key="<commande>" : KeyBindings.refresh()
+		// réécrit ces <kbd> dès que le mapping du Pi arrive ou qu'une touche change.
+		const kb = ( id ) => `<kbd data-key="${ id }">${ esc( KEYS.label( id ) ) }</kbd>`;
 		const k = ( ...keys ) => keys.map( ( x ) => `<kbd>${ x }</kbd>` ).join( '' );
 		const row = ( keys, text ) => `<div class="tw-help-row"><span class="tw-keys">${ keys }</span><span class="tw-help-text">${ text }</span></div>`;
-		const wasd = '<span class="tw-wasd"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>';
+		const wasd = `<span class="tw-wasd">${ kb( 'forward' ) }${ kb( 'left' ) }${ kb( 'back' ) }${ kb( 'right' ) }</span>`;
 		const mouse = `<kbd class="tw-kbd-ico" aria-label="Mouse">${ icon( 'mouse' ) }</kbd>`;
 
 		const el = this.helpEl = h( 'div', 'tw-help tw-interactive', { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tw-help-title', hidden: true } );
@@ -2130,33 +2140,44 @@ export class UI {
 						<h3>Move</h3>
 						${ row( wasd, 'Move' ) }
 						${ row( mouse, 'Look around<small>Click to capture</small>' ) }
-						${ row( k( 'Shift' ), 'Sprint, full thrust' ) }
-						${ row( k( 'Space' ), 'Jump, swim up, surface' ) }
-						${ row( k( 'C' ), 'Crouch, dive' ) }
+						${ row( kb( 'sprint' ), 'Sprint, full thrust' ) }
+						${ row( kb( 'rise' ), 'Jump, swim up, surface' ) }
+						${ row( kb( 'dive' ), 'Crouch, dive' ) }
 						${ row( 'Manette', 'Gamepad<small>Cadre “Contrôle Simulateur 3D” des réglages : vol libre, vues, projecteurs</small>' ) }
 					</section>
 					<section>
 						<h3>Interact</h3>
-						${ row( k( 'E' ), 'Interact<small>Take / leave the ROV</small>' ) }
+						${ row( kb( 'interact' ), 'Interact<small>Take / leave the ROV</small>' ) }
 						${ row( 'Right click', 'ROV menu<small>Plonger, caméra, projecteurs</small>' ) }
-						${ row( k( 'F' ), 'Free camera<small>Free / onboard camera in the ROV</small>' ) }
-						${ row( k( 'T' ), 'Pause time' ) }
-						${ row( k( 'L' ), 'Flashlight<small>ROV projectors when piloting</small>' ) }
-						${ row( k( 'M' ), 'Mute' ) }
+						${ row( kb( 'free_cam' ), 'Free camera<small>Free / onboard camera in the ROV</small>' ) }
+						${ row( kb( 'internal_view' ) + kb( 'chase_cam' ), 'Onboard / chase camera<small>Assign them in « Commandes du jeu »</small>' ) }
+						${ row( kb( 'pause_time' ), 'Pause time' ) }
+						${ row( kb( 'lights' ), 'Flashlight<small>ROV projectors when piloting</small>' ) }
+						${ row( kb( 'mute' ), 'Mute' ) }
 					</section>
 					<section>
 						<h3>Interface</h3>
-						${ row( k( 'H' ), 'Settings panel' ) }
-						${ row( k( 'P' ), 'Photo mode<small>Hides all interface</small>' ) }
-						${ row( k( 'F1' ) + k( '?' ), 'This sheet' ) }
+						${ row( kb( 'settings' ), 'Settings panel' ) }
+						${ row( kb( 'photo' ), 'Photo mode<small>Hides all interface</small>' ) }
+						${ row( kb( 'help' ) + k( '?' ), 'This sheet' ) }
+						${ row( kb( 'key_menu' ), 'Commandes du jeu<small>Personnaliser les touches</small>' ) }
 						${ row( k( 'Esc' ), 'Release the mouse' ) }
 					</section>
 				</div>
 				<div class="tw-help-guide">
-					<span><b>Test vehicle:</b> the ROV floating off the pier head. <kbd>E</kbd> takes it and the right-click menu dives into its onboard camera; there <kbd>W</kbd>/<kbd>S</kbd> thrust and <kbd>Space</kbd>/<kbd>C</kbd> rise and dive. <kbd>F</kbd> goes back to the free camera around the frame.</span>
+					<span><b>Test vehicle:</b> the ROV floating off the pier head. <kbd data-key="interact">E</kbd> takes it and the right-click menu dives into its onboard camera; there <kbd data-key="forward">W</kbd>/<kbd data-key="back">S</kbd> thrust and <kbd data-key="rise">Space</kbd>/<kbd data-key="dive">C</kbd> rise and dive. <kbd data-key="free_cam">F</kbd> goes back to the free camera around the frame.</span>
+				</div>
+				<div class="tw-help-foot">
+					<button type="button" class="tw-help-keys-btn">${ icon( 'keyboard' ) }<span>Personnaliser les touches</span></button>
 				</div>
 			</div>`;
 		el.querySelector( '.tw-help-close' ).addEventListener( 'click', () => this.toggleHelp( false ) );
+		el.querySelector( '.tw-help-keys-btn' ).addEventListener( 'click', () => {
+
+			this.toggleHelp( false );
+			this.keyMenu.openMenu();
+
+		} );
 		el.addEventListener( 'click', ( e ) => {
 
 			if ( e.target === el ) this.toggleHelp( false );
@@ -2175,11 +2196,12 @@ export class UI {
 				<div class="tw-start-title">BOBROV SIMULATOR</div>
 				<button type="button" class="tw-start-cta"><span class="tw-start-pulse" aria-hidden="true"></span>${ icon( 'mouse' ) }<span>Click to explore</span></button>
 				<div class="tw-start-keys">
-					<span><span class="tw-wasd"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>Move</span>
+					<span><span class="tw-wasd"><kbd data-key="forward">W</kbd><kbd data-key="left">A</kbd><kbd data-key="back">S</kbd><kbd data-key="right">D</kbd></span>Move</span>
 					<span><kbd class="tw-kbd-ico">${ icon( 'mouse' ) }</kbd>Look</span>
-					<span><kbd>E</kbd>Interact</span>
-					<span><kbd>H</kbd>Settings</span>
-					<span><kbd>F1</kbd>All controls</span>
+					<span><kbd data-key="interact">E</kbd>Interact</span>
+					<span><kbd data-key="settings">H</kbd>Settings</span>
+					<span><kbd data-key="help">F1</kbd>All controls</span>
+					<span><kbd data-key="key_menu">F2</kbd>Commandes du jeu</span>
 				</div>
 			</div>`;
 		this.root.append( el );
@@ -2191,7 +2213,7 @@ export class UI {
 	_bindGlobal() {
 
 		const signal = this._ac.signal;
-		for ( const el of [ this.panel, this.rail, this.helpEl, this.startEl ] ) this._isolate( el );
+		for ( const el of [ this.panel, this.rail, this.helpEl, this.startEl, this.keyMenu.el ] ) this._isolate( el );
 
 		const interact = ( e ) => {
 
@@ -2326,12 +2348,13 @@ export class UI {
 
 		if ( isTypingTarget( e.target ) || e.ctrlKey || e.metaKey || e.altKey ) return;
 
-		if ( e.code === 'F1' || e.key === '?' ) {
+		if ( KEYS.is( 'help', e.code ) || e.key === '?' ) {
 
 			e.preventDefault();
 			if ( ! e.repeat ) {
 
 				if ( this._photo ) this.setPhotoMode( false );
+				if ( this.keyMenu.open ) this.keyMenu.close();
 				this.toggleHelp();
 
 			}
@@ -2342,20 +2365,32 @@ export class UI {
 
 		if ( e.code === 'Escape' ) {
 
-			if ( this._menu ) this._closeMenu( true );
+			if ( this.keyMenu.open ) this.keyMenu.close();
+			else if ( this._menu ) this._closeMenu( true );
 			else if ( this._help ) this.toggleHelp( false );
+			return;
+
+		}
+
+		// « Commandes du jeu » : accessible même depuis l'écran d'accueil
+		if ( ! e.repeat && KEYS.is( 'key_menu', e.code ) ) {
+
+			e.preventDefault();
+			if ( this._photo ) this.setPhotoMode( false );
+			if ( this._help ) this.toggleHelp( false );
+			this.keyMenu.toggle();
 			return;
 
 		}
 
 		if ( e.repeat || this._start ) return;
 
-		if ( e.code === 'KeyH' ) {
+		if ( KEYS.is( 'settings', e.code ) ) {
 
 			if ( this._photo ) this.setPhotoMode( false );
 			this.togglePanel();
 
-		} else if ( e.code === 'KeyP' ) {
+		} else if ( KEYS.is( 'photo', e.code ) ) {
 
 			this.setPhotoMode( ! this._photo );
 

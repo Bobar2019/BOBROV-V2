@@ -1,5 +1,6 @@
 import * as THREE from '../engine/index.js';
 import { WORLD } from '../world/WorldLayout.js';
+import { KEYS } from '../core/KeyBindings.js';
 
 const EYE = 1.62;
 const SWIM_EYE = EYE * 0.1; // eyes above the body's float point while swimming
@@ -16,10 +17,11 @@ const _e = new THREE.Euler( 0, 0, 0, 'YXZ' );
 
 // First-person walker / swimmer.
 //   walk : capsule on terrain + walkable colliders, wading slows you down
-//   swim : floats with the head at the surface; look down + W (or C) to dive, Space to rise
+//   swim : floats with the head at the surface; look down + forward (or dive) to dive, rise to surface
 //
-// The bench's vehicle is the ROV: it is taken at the frame itself (E next to it) and driven by
-// App/RovController, which owns the camera while the pilot is aboard.
+// The bench's vehicle is the ROV: it is taken at the frame itself (the interact key next to it) and
+// driven by App/RovController, which owns the camera while the pilot is aboard. Every key comes
+// from « Commandes du jeu » (core/KeyBindings.js).
 export class Player {
 
 	constructor( { camera, input, terrain, colliders, query, rov = null, reef = null, audio = null } ) {
@@ -114,7 +116,7 @@ export class Player {
 		this.pitch = THREE.MathUtils.clamp( this.pitch - look.y * 0.0022, - 1.5, 1.5 );
 
 		this.nearRov = this.rovInReach();
-		if ( this.nearRov ) this.prompt = { key: 'E', text: 'Prendre le ROV' };
+		if ( this.nearRov ) this.prompt = { key: KEYS.label( 'interact' ), text: 'Prendre le ROV' };
 
 		const prevMode = this.mode;
 		if ( this.mode === 'walk' ) this.updateWalk( dt );
@@ -153,23 +155,23 @@ export class Player {
 		_fwd.set( - Math.sin( this.yaw ), 0, - Math.cos( this.yaw ) );
 		_right.set( - _fwd.z, 0, _fwd.x );
 		const wish = new THREE.Vector3();
-		if ( inp.down( 'KeyW' ) ) wish.add( _fwd );
-		if ( inp.down( 'KeyS' ) ) wish.sub( _fwd );
-		if ( inp.down( 'KeyD' ) ) wish.add( _right );
-		if ( inp.down( 'KeyA' ) ) wish.sub( _right );
+		if ( KEYS.down( inp, 'forward' ) ) wish.add( _fwd );
+		if ( KEYS.down( inp, 'back' ) ) wish.sub( _fwd );
+		if ( KEYS.down( inp, 'right' ) ) wish.add( _right );
+		if ( KEYS.down( inp, 'left' ) ) wish.sub( _right );
 		if ( wish.lengthSq() > 0 ) wish.normalize();
 
 		const depth = this.waterH - this.position.y; // water depth at the feet
 		const wade = THREE.MathUtils.clamp( depth / 1.2, 0, 1 );
 		this.wade = wade;
-		const sprint = inp.down( 'ShiftLeft' ) || inp.down( 'ShiftRight' );
+		const sprint = KEYS.down( inp, 'sprint' );
 		const speed = ( sprint ? 6.2 : 3.0 ) * THREE.MathUtils.lerp( 1, 0.42, wade );
 		const accel = this.grounded ? 14 : 2.5;
 		const k = 1 - Math.exp( - accel * dt );
 		this.velocity.x += ( wish.x * speed - this.velocity.x ) * k;
 		this.velocity.z += ( wish.z * speed - this.velocity.z ) * k;
 
-		if ( this.grounded && inp.hit( 'Space' ) && depth < 0.9 ) {
+		if ( this.grounded && KEYS.hit( inp, 'rise' ) && depth < 0.9 ) {
 
 			this.velocity.y = 4.6;
 			this.grounded = false;
@@ -251,19 +253,19 @@ export class Player {
 		_fwd.set( 0, 0, - 1 ).applyEuler( _e.set( this.pitch, this.yaw, 0 ) );
 		_right.set( - Math.cos( this.yaw ), 0, Math.sin( this.yaw ) ).negate();
 		const wish = new THREE.Vector3();
-		if ( inp.down( 'KeyW' ) ) wish.add( _fwd );
-		if ( inp.down( 'KeyS' ) ) wish.sub( _fwd );
-		if ( inp.down( 'KeyD' ) ) wish.add( _right );
-		if ( inp.down( 'KeyA' ) ) wish.sub( _right );
-		if ( inp.down( 'Space' ) ) wish.y += 1;
-		if ( inp.down( 'KeyC' ) || inp.down( 'ControlLeft' ) ) wish.y -= 1;
+		if ( KEYS.down( inp, 'forward' ) ) wish.add( _fwd );
+		if ( KEYS.down( inp, 'back' ) ) wish.sub( _fwd );
+		if ( KEYS.down( inp, 'right' ) ) wish.add( _right );
+		if ( KEYS.down( inp, 'left' ) ) wish.sub( _right );
+		if ( KEYS.down( inp, 'rise' ) ) wish.y += 1;
+		if ( KEYS.down( inp, 'dive' ) ) wish.y -= 1;
 		if ( wish.lengthSq() > 0 ) wish.normalize();
 
 		const atSurface = this.floating && p.y > surfaceY - 0.45;
-		// at the surface W along a level view keeps you on top; looking down dives
-		if ( atSurface && wish.y > - 0.25 && ! inp.down( 'KeyC' ) ) wish.y = Math.max( wish.y, 0 );
+		// at the surface the forward key along a level view keeps you on top; looking down dives
+		if ( atSurface && wish.y > - 0.25 && ! KEYS.down( inp, 'dive' ) ) wish.y = Math.max( wish.y, 0 );
 
-		const sprint = inp.down( 'ShiftLeft' ) || inp.down( 'ShiftRight' );
+		const sprint = KEYS.down( inp, 'sprint' );
 		const speed = sprint ? 2.5 : 1.5;
 		const k = 1 - Math.exp( - dt * 3.0 );
 		this.velocity.lerp( wish.multiplyScalar( speed ), k );
@@ -272,7 +274,7 @@ export class Player {
 		// they swim to (neutral buoyancy, nothing pulls them back up) until they swim up to the
 		// surface again.
 		const eyeTarget = surfaceY - SWIM_EYE + 0.1; // eyes ~10 cm above the water; waves still wash over
-		const diving = inp.down( 'KeyC' ) || ( inp.down( 'KeyW' ) && this.pitch < - 0.35 ) || wish.y < - 0.1;
+		const diving = KEYS.down( inp, 'dive' ) || ( KEYS.down( inp, 'forward' ) && this.pitch < - 0.35 ) || wish.y < - 0.1;
 		if ( diving ) this.floating = false;
 		else if ( p.y > eyeTarget - 0.15 ) this.floating = true;
 		if ( this.floating ) {
@@ -325,8 +327,8 @@ export class Player {
 				if ( b.tag !== 'ladder' ) continue;
 				if ( Math.hypot( b.center.x - p.x, b.center.z - p.z ) < 1.1 ) {
 
-					this.prompt = { key: 'Space', text: 'Climb ladder' };
-					if ( inp.down( 'Space' ) || inp.down( 'KeyW' ) ) {
+					this.prompt = { key: KEYS.label( 'rise' ), text: 'Climb ladder' };
+					if ( KEYS.down( inp, 'rise' ) || KEYS.down( inp, 'forward' ) ) {
 
 						const top = this.colliders.groundHeightAt( b.center.x, b.center.z, 10 );
 						if ( top > p.y ) {

@@ -2467,6 +2467,143 @@ body {
 	color: var(--tw-ink-2);
 }
 
+/* ── keyboard customisation (« Commandes du jeu », F2) ─────────────────── */
+
+.tw-help-foot {
+	display: flex;
+	justify-content: flex-end;
+	margin-top: calc(16 * var(--tw-u));
+	padding-top: calc(14 * var(--tw-u));
+	border-top: 1px solid var(--tw-line);
+}
+
+.tw-help-keys-btn,
+.tw-keymenu-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--tw-2);
+	height: calc(32 * var(--tw-u));
+	padding: 0 calc(13 * var(--tw-u));
+	border: 1px solid var(--tw-line-2);
+	border-radius: calc(8 * var(--tw-u));
+	background: var(--tw-fill);
+	font: inherit;
+	font-size: var(--tw-fs-md);
+	color: var(--tw-ink-2);
+	cursor: pointer;
+	transition: background var(--tw-fast) var(--tw-ease), color var(--tw-fast) var(--tw-ease),
+		border-color var(--tw-fast) var(--tw-ease);
+}
+
+.tw-help-keys-btn:hover,
+.tw-keymenu-btn:hover {
+	background: var(--tw-fill-2);
+	color: var(--tw-ink);
+}
+
+.tw-help-keys-btn .tw-ico,
+.tw-keymenu-btn .tw-ico {
+	width: calc(14 * var(--tw-u));
+	height: calc(14 * var(--tw-u));
+}
+
+.tw-keymenu-btn.is-primary {
+	border-color: rgba(var(--tw-aqua-rgb), 0.55);
+	background: rgba(var(--tw-aqua-rgb), 0.16);
+	color: var(--tw-ink);
+}
+
+.tw-keymenu-btn.is-primary:hover {
+	background: rgba(var(--tw-aqua-rgb), 0.26);
+	color: var(--tw-ink);
+}
+
+.tw-keymenu-btn:disabled {
+	opacity: 0.55;
+	cursor: progress;
+}
+
+.tw-keymenu .tw-help-card {
+	width: min(100%, calc(900 * var(--tw-u)));
+}
+
+.tw-keymenu-grid {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	align-items: start;
+}
+
+.tw-keymenu-row {
+	gap: var(--tw-2);
+}
+
+.tw-key-btn {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	min-width: calc(84 * var(--tw-u));
+	padding: calc(4 * var(--tw-u)) calc(5 * var(--tw-u));
+	border: 0;
+	border-radius: calc(7 * var(--tw-u));
+	background: none;
+	cursor: pointer;
+}
+
+.tw-key-btn kbd {
+	pointer-events: none;
+	transition: border-color var(--tw-fast) var(--tw-ease), color var(--tw-fast) var(--tw-ease),
+		background var(--tw-fast) var(--tw-ease);
+}
+
+.tw-key-btn:hover kbd,
+.tw-key-btn:focus-visible kbd {
+	border-color: rgba(var(--tw-aqua-rgb), 0.55);
+	color: var(--tw-aqua);
+}
+
+.tw-key-btn:focus-visible {
+	outline: none;
+}
+
+.tw-key-btn.is-waiting kbd {
+	min-width: calc(84 * var(--tw-u));
+	border-color: var(--tw-aqua);
+	background: rgba(var(--tw-aqua-rgb), 0.2);
+	color: var(--tw-aqua);
+	animation: tw-key-wait 1.05s var(--tw-ease-io) infinite;
+}
+
+.tw-key-btn.is-empty kbd {
+	border-style: dashed;
+	color: var(--tw-ink-4);
+}
+
+@keyframes tw-key-wait {
+	0%, 100% { opacity: 1; }
+	50% { opacity: 0.45; }
+}
+
+.tw-keymenu-foot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--tw-2);
+	margin-top: calc(16 * var(--tw-u));
+	padding-top: calc(14 * var(--tw-u));
+	border-top: 1px solid var(--tw-line);
+}
+
+.tw-keymenu-status {
+	flex: 1 1 calc(200 * var(--tw-u));
+	font-size: var(--tw-fs-sm);
+	line-height: 1.4;
+	color: var(--tw-ink-3);
+}
+
+.tw-keymenu-status.is-error {
+	color: var(--tw-coral);
+}
+
 /* ── start overlay ─────────────────────────────────────────────────────── */
 
 .tw-start {
@@ -2635,6 +2772,10 @@ body {
 
 	.tw-help-grid {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.tw-keymenu-grid {
+		grid-template-columns: 1fr;
 	}
 
 }

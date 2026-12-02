@@ -1,5 +1,6 @@
 import './core/BenchSeed.js';
 import { App } from './App.js';
+import { KEYS } from './core/KeyBindings.js';
 import { UI } from './ui/UI.js';
 import { AppUI } from './ui/AppUI.js';
 
@@ -12,9 +13,15 @@ if ( /[?&]bench\b/.test( location.search ) ) {
 
 }
 
+// the keys the player saved on the Pi: read once at boot, the defaults drive the scene meanwhile.
+// KeyBindings.refresh() rewrites every [data-key] / tooltip annotation when the answer lands.
+KEYS.load();
+
 const ui = new UI();
 const app = new App();
 window.__ui = ui;
+// the mapping may have landed before the interface existed: repaint every annotation once
+KEYS.refresh();
 
 app.init( ( p, text, until ) => ui.setLoading( p, text, until ) ).then( async () => {
 

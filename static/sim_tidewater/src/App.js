@@ -5,6 +5,7 @@ import { FrameUniforms } from './engine/render/Frame.js';
 
 import { Engine } from './core/Engine.js';
 import { Input } from './core/Input.js';
+import { KEYS } from './core/KeyBindings.js';
 import { CDLOD } from './core/CDLOD.js';
 import { G } from './core/Globals.js';
 import { Profiler } from './core/Profiler.js';
@@ -299,6 +300,7 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 			onFree: () => this.setRovCamera( 'free' ),
 			onExit: () => this.leaveRov(),
 			onLights: () => this.toggleRovLights(),
+			onChase: () => this.toggleChaseCam(),
 		} );
 		this.rovMenu.attach( this.rovCtl );
 		this.rovActive = false; // is the pilot aboard? (E at the frame)
@@ -665,12 +667,12 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 		const inp = this.input;
 		const pad = inp.padCommand();
 		let throttle = 0, steer = 0, vertical = 0;
-		if ( inp.down( 'KeyW' ) ) throttle = inp.down( 'ShiftLeft' ) || inp.down( 'ShiftRight' ) ? 1 : 0.7;
-		if ( inp.down( 'KeyS' ) ) throttle = - 0.7;
-		if ( inp.down( 'KeyA' ) ) steer += 1;
-		if ( inp.down( 'KeyD' ) ) steer -= 1;
-		if ( inp.down( 'Space' ) ) vertical += 1;
-		if ( inp.down( 'KeyC' ) || inp.down( 'ControlLeft' ) || inp.down( 'ControlRight' ) ) vertical -= 1;
+		if ( KEYS.down( inp, 'forward' ) ) throttle = KEYS.down( inp, 'sprint' ) ? 1 : 0.7;
+		if ( KEYS.down( inp, 'back' ) ) throttle = - 0.7;
+		if ( KEYS.down( inp, 'left' ) ) steer += 1;
+		if ( KEYS.down( inp, 'right' ) ) steer -= 1;
+		if ( KEYS.down( inp, 'rise' ) ) vertical += 1;
+		if ( KEYS.down( inp, 'dive' ) ) vertical -= 1;
 		// the pad has the last word on an axis it deflects (and only on that one): a stick left
 		// resting at its centre never fights the keys, and an axis wired on the cockpit's side
 		// moves the same channel the keys move
@@ -780,17 +782,19 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 		// input.gamepad flies the frame (in _readRovInput), input.sim_gamepad drives the scene here
 		// and in FlyCamera — the two never mix, as the cockpit keeps them apart in its settings
 		this.input.pollPads();
-		if ( this.input.hit( 'KeyF' ) || this.input.simHit( 'sim_cam_free' ) ) this.setFreeCam( ! this.freeCam );
-		if ( this.input.hit( 'KeyT' ) ) this.toggleTime();
+		// every key here is the one the player assigned in « Commandes du jeu »: KEYS.hit() only
+		// asks whether that command's code (and its fixed pair) went down this frame
+		if ( KEYS.hit( this.input, 'free_cam' ) || this.input.simHit( 'sim_cam_free' ) ) this.setFreeCam( ! this.freeCam );
+		if ( KEYS.hit( this.input, 'pause_time' ) ) this.toggleTime();
 		// the pad's « Vue interne » boards the frame the way the menu's Caméra Interne does
-		if ( this.input.simHit( 'sim_view_internal' ) ) this.setRovCamera( 'internal' );
+		if ( KEYS.hit( this.input, 'internal_view' ) || this.input.simHit( 'sim_view_internal' ) ) this.setRovCamera( 'internal' );
 		// « Caméra de suivi »: the eye is bolted to the hull where the free flight left it, and the
 		// frame takes the controls back — the same press releases it
-		if ( this.input.simHit( 'sim_cam_chase' ) ) this.toggleChaseCam();
-		// L: the pilot's flashlight, or the ROV's projectors while he is aboard. The simulator's
+		if ( KEYS.hit( this.input, 'chase_cam' ) || this.input.simHit( 'sim_cam_chase' ) ) this.toggleChaseCam();
+		// the pilot's flashlight, or the ROV's projectors while he is aboard. The simulator's
 		// « Projecteurs » button always works the frame's projectors, from any camera.
 		const padLight = this.input.simHit( 'sim_light' );
-		if ( this.input.hit( 'KeyL' ) || padLight ) {
+		if ( KEYS.hit( this.input, 'lights' ) || padLight ) {
 
 			if ( this.rovActive || padLight ) this.toggleRovLights();
 			else {
@@ -802,7 +806,7 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 
 		}
 
-		if ( this.input.hit( 'KeyM' ) && this.audio ) {
+		if ( KEYS.hit( this.input, 'mute' ) && this.audio ) {
 
 			this.audio.setMuted( ! this.audio.muted );
 			if ( this.ui ) this.ui.ui.toast( this.audio.muted ? 'Sound off' : 'Sound on' );
@@ -810,9 +814,9 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 		}
 		if ( this.rovActive ) {
 
-			if ( this.input.hit( 'KeyE' ) ) this.leaveRov();
+			if ( KEYS.hit( this.input, 'interact' ) ) this.leaveRov();
 
-		} else if ( ! this.freeCam && this.player.nearRov && this.input.hit( 'KeyE' ) ) {
+		} else if ( ! this.freeCam && this.player.nearRov && KEYS.hit( this.input, 'interact' ) ) {
 
 			this.enterRov();
 

@@ -6,6 +6,10 @@ config.json
 config.json.tmp
 config.json.bak
 
+# Touches du simulateur 3D (personnalisées depuis l'interface, propres au poste)
+sim_controls.json
+sim_controls.json.tmp
+
 # Python
 __pycache__/
 *.py[cod]

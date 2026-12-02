@@ -1,6 +1,9 @@
 import * as THREE from '../engine/index.js';
+import { KEYS } from '../core/KeyBindings.js';
 
-// Free-fly debug camera: drag (or pointer lock) to look, WASD + QE to move, Shift = fast.
+// Free-fly debug camera: drag (or pointer lock) to look, the movement keys to translate, sprint to
+// fly fast; rise / dive lift and lower the eye like they do everywhere else. Every key is the one
+// assigned in « Commandes du jeu » (core/KeyBindings.js).
 // The cockpit's « Contrôle Simulateur 3D » pad block (input.sim_gamepad) does the same job with
 // its sticks: surge / sway / heave translate, and yaw / pitch turn the view at a steady rate, so
 // the pad and the keys add up instead of one taking over from the other.
@@ -54,17 +57,17 @@ export class FlyCamera {
 		this.apply();
 
 		// translation — in the view's own frame, as the keys do it
-		const fast = inp.down( 'ShiftLeft' ) || inp.down( 'ShiftRight' );
+		const fast = KEYS.down( inp, 'sprint' );
 		const speed = this.speed * ( fast ? 6 : 1 );
 		this.camera.getWorldDirection( this._fwd );
 		this._right.crossVectors( this._fwd, this.camera.up ).normalize();
 		const move = new THREE.Vector3();
-		if ( inp.down( 'KeyW' ) ) move.add( this._fwd );
-		if ( inp.down( 'KeyS' ) ) move.sub( this._fwd );
-		if ( inp.down( 'KeyD' ) ) move.add( this._right );
-		if ( inp.down( 'KeyA' ) ) move.sub( this._right );
-		if ( inp.down( 'KeyE' ) || inp.down( 'Space' ) ) move.y += 1;
-		if ( inp.down( 'KeyQ' ) || inp.down( 'KeyC' ) ) move.y -= 1;
+		if ( KEYS.down( inp, 'forward' ) ) move.add( this._fwd );
+		if ( KEYS.down( inp, 'back' ) ) move.sub( this._fwd );
+		if ( KEYS.down( inp, 'right' ) ) move.add( this._right );
+		if ( KEYS.down( inp, 'left' ) ) move.sub( this._right );
+		if ( KEYS.down( inp, 'rise' ) ) move.y += 1;
+		if ( KEYS.down( inp, 'dive' ) ) move.y -= 1;
 		if ( move.lengthSq() > 0 ) move.normalize(); // a key is always full speed
 		move.addScaledVector( this._fwd, stick.surge );
 		move.addScaledVector( this._right, stick.sway );

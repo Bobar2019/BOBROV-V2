@@ -1,6 +1,7 @@
 import * as THREE from '../engine/index.js';
 import { UI } from './UI.js';
 import { G } from '../core/Globals.js';
+import { KEYS } from '../core/KeyBindings.js';
 import { GroundBounce } from '../materials/GroundBounce.js';
 
 // Binds the Tidewater UI (panel + HUD) to the running app.
@@ -183,7 +184,10 @@ export class AppUI {
 			app.camera.updateProjectionMatrix();
 
 		} } );
-		view.addButton( { label: 'Free camera (F)', icon: 'camera', onClick: () => app.setFreeCam( ! app.freeCam ) } );
+		const freeLabel = () => `Free camera (${ KEYS.label( 'free_cam' ) })`;
+		const freeBtn = view.addButton( { label: freeLabel(), icon: 'camera', onClick: () => app.setFreeCam( ! app.freeCam ) } );
+		// the button names the key the player assigned, and follows it when they change it
+		KEYS.onChange( () => freeBtn.setLabel( freeLabel() ) );
 
 		// ---- the real vehicle on the link (net/RealTelemetry): its attitude poses the frame while it
 		// moves over there — the onboard camera follows it, and so does the model from the free
@@ -285,8 +289,8 @@ export class AppUI {
 			ui.setMode( rig === 'chase' ? 'ROV · Caméra de suivi'
 				: ! internal ? 'ROV · Caméra Libre'
 					: diving ? `ROV · ${ r.depth.toFixed( 1 ) } m` : 'ROV · Caméra Interne' );
-			if ( internal ) ui.setPrompt( 'E', 'Sortir du ROV   ·   C / Space  plonger / remonter' );
-			else ui.setPrompt( 'Clic droit', 'Plonger (Vue Interne)   ·   E  sortir' );
+			if ( internal ) ui.setPrompt( KEYS.label( 'interact' ), `Sortir du ROV   ·   ${ KEYS.label( 'dive' ) } / ${ KEYS.label( 'rise' ) }  plonger / remonter` );
+			else ui.setPrompt( 'Clic droit', `Plonger (Vue Interne)   ·   ${ KEYS.label( 'interact' ) }  sortir` );
 
 			// the onboard screen is the cockpit's: its instruments take the ground the simulator's own
 			// boat gauges and depth sounder sit on, so those step aside (the free camera keeps them)
@@ -305,7 +309,7 @@ export class AppUI {
 		if ( app.freeCam ) {
 
 			ui.setMode( 'Free camera' );
-			ui.setPrompt( 'F', 'Walk' );
+			ui.setPrompt( KEYS.label( 'free_cam' ), 'Walk' );
 			// nothing to say about a boat here: the cluster is the eye's own altimeter
 			ui.setBoatGauges( { visible: true, solo: true, ...this._altitude( dt ) } );
 			ui.setDepth( { visible: false } );

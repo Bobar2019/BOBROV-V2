@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app import __version__, network, stereo, video, videos
 from app.config import PROJECT_ROOT, get_config
-from app.routers import api_bugs, api_config, api_rov, api_system
+from app.routers import api_bugs, api_config, api_rov, api_sim, api_system
 from app.serial_link import get_serial_link
 
 logging.basicConfig(
@@ -94,6 +94,7 @@ app = FastAPI(title="BOBROV", version=__version__, lifespan=lifespan)
 
 app.include_router(api_system.router)
 app.include_router(api_config.router)
+app.include_router(api_sim.router)
 app.include_router(api_rov.router)
 app.include_router(api_bugs.router)
 app.include_router(video.router)

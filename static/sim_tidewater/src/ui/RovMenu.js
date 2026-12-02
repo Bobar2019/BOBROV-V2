@@ -1,4 +1,5 @@
 import * as THREE from '../engine/index.js';
+import { KEYS } from '../core/KeyBindings.js';
 
 const _v2 = new THREE.Vector2();
 
@@ -12,7 +13,7 @@ const _v2 = new THREE.Vector2();
 // The items are fixed by the bench: dive into the onboard camera, or fly free around the frame.
 export class RovMenu {
 
-	constructor( { camera, canvas, onDive, onFree, onExit, onLights } ) {
+	constructor( { camera, canvas, onDive, onFree, onExit, onLights, onChase } ) {
 
 		this.camera = camera;
 		this.canvas = canvas;
@@ -20,6 +21,7 @@ export class RovMenu {
 		this.onFree = onFree;
 		this.onExit = onExit;
 		this.onLights = onLights;
+		this.onChase = onChase;
 
 		this.rov = null;
 		this.raycaster = new THREE.Raycaster();
@@ -98,11 +100,13 @@ export class RovMenu {
 		this.close();
 		const items = [];
 		const driving = this.rov && this.rov.driven;
-		items.push( { label: 'Plonger (Vue Interne)', hint: 'C', run: this.onDive } );
-		items.push( { label: 'Caméra Libre', hint: 'F', run: this.onFree } );
-		if ( driving ) items.push( { label: 'Sortir du ROV', hint: 'E', run: this.onExit } );
+		// hints are action ids: the key shown is the one assigned in « Commandes du jeu »
+		items.push( { label: 'Plonger (Vue Interne)', hint: 'internal_view', run: this.onDive } );
+		items.push( { label: 'Caméra Libre', hint: 'free_cam', run: this.onFree } );
+		items.push( { label: 'Caméra de suivi', hint: 'chase_cam', run: this.onChase } );
+		if ( driving ) items.push( { label: 'Sortir du ROV', hint: 'interact', run: this.onExit } );
 		const lights = this.rov && this.rov.model.lightsOn;
-		items.push( { label: lights ? 'Projecteurs : off' : 'Projecteurs : on', hint: 'L', run: this.onLights } );
+		items.push( { label: lights ? 'Projecteurs : off' : 'Projecteurs : on', hint: 'lights', run: this.onLights } );
 
 		const el = document.createElement( 'div' );
 		el.className = 'tw-rov-menu';
@@ -128,7 +132,7 @@ export class RovMenu {
 			if ( it.hint ) {
 
 				const k = document.createElement( 'kbd' );
-				k.textContent = it.hint;
+				k.textContent = KEYS.label( it.hint );
 				b.appendChild( k );
 
 			}
