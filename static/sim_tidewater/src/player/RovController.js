@@ -39,6 +39,14 @@ export class RovController {
 		this.vertical = 0; // -1..1 (dive .. surface)
 		this.driven = false;
 
+		// the sea's own set, m/s on (world X, world Z): written by the App from SeaCurrent
+		this.current = new THREE.Vector2();
+		// the flow past the hull shakes the attitude a little (rad); added to the pose only — the trim
+		// above stays clean, and a real frame on the link (external) is not shaken at all
+		this.turbulence = 0.012;
+		this._clock = 0;
+		this._wobblePitch = this._wobbleRoll = 0;
+
 		this.depth = 0; // m of the origin below the surface (0 = afloat)
 		this.waterH = 0;
 		this.hasWater = false;
@@ -136,9 +144,9 @@ export class RovController {
 		const authority = 0.35 + 0.65 * clamp( Math.abs( this.throttle ) + 0.35, 0, 1 );
 		this.yaw += this.steer * this.turnRate * authority * dt;
 
-		this.position.x += this.velocity.x * dt;
-		this.position.z += this.velocity.z * dt;
-		this.speed = Math.hypot( this.velocity.x, this.velocity.z );
+		this.position.x += ( this.velocity.x + this.current.x ) * dt;
+		this.position.z += ( this.velocity.z + this.current.y ) * dt;
+		this.speed = Math.hypot( this.velocity.x, this.velocity.z ); // through the water, the set left out
 
 		// ---- pose: origin floats at the waterline, or hangs `depth` under it
 		// `waterH` is a read-back: what it reports jumps by centimetres and only changes every few
@@ -214,7 +222,17 @@ export class RovController {
 
 		}
 
-		this.quaternion.setFromEuler( _e.set( this.pitch, this.yaw, this.roll, 'YXZ' ) );
+		// ---- the flow past the hull (the sea's set): a slight wobble on both axes, a fraction of a
+		// degree, so the instruments read a frame held in moving water rather than a tripod. It goes
+		// into the pose below and not into the trim above, so it never builds up, and it fades out
+		// when a real frame on the link takes the attitude over.
+		this._clock += dt;
+		const wob = this.turbulence * Math.min( 1, Math.hypot( this.current.x, this.current.y ) / 0.3 ) * ( 1 - this._extWeight );
+		const w = this._clock;
+		this._wobblePitch = wob * ( Math.sin( w * 1.7 ) * 0.6 + Math.sin( w * 2.9 + 1.3 ) * 0.4 );
+		this._wobbleRoll = wob * ( Math.sin( w * 1.3 + 2.1 ) * 0.6 + Math.sin( w * 3.7 + 0.7 ) * 0.4 );
+
+		this.quaternion.setFromEuler( _e.set( this.pitch + this._wobblePitch, this.yaw, this.roll + this._wobbleRoll, 'YXZ' ) );
 
 		this.apply();
 

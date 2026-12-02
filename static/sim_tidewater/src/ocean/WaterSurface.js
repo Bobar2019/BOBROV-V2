@@ -1,6 +1,7 @@
 import { UniformBlock, ShaderModule } from '../engine/webgpu.js';
 import { commonModule } from '../engine/render/wgsl/common.js';
 import { FFT_SIZE } from './OceanFFT.js';
+import { WakeSim } from './WakeSim.js';
 
 // Combines every contribution to the water surface: FFT cascades (deep water),
 // shoreline waves, and the interactive wake. Provides the WGSL used by the ocean
@@ -21,15 +22,18 @@ import { FFT_SIZE } from './OceanFFT.js';
 //   Consumes: fft.module (ocean*), cdlod.module, terrain.module (terrainHeightAt, terrainNormalRock),
 //   shore.module (shoreEvaluate), wake.module (wakeDisplacement, wakeFragment), seaDetail.module
 //   (seaDetailSample), surfFoam.module (surfFoamShading).
+//
+// The wake is a WakeSim built with the surface (the shader is composed once, at its first build, and
+// has to know from the start whether there is one): App._frame() feeds it with the ROV's pose.
 export class WaterSurface {
 
-	constructor( { fft, cdlod, foamTexture } ) {
+	constructor( { fft, cdlod, foamTexture, wake = true } ) {
 
 		this.fft = fft;
 		this.cdlod = cdlod;
 		this.foamTexture = foamTexture;
 		this.shore = null; // ShoreWaves (optional)
-		this.wake = null; // WakeSim (optional)
+		this.wake = wake ? new WakeSim() : null; // WakeSim (optional, `?noWake`)
 		this.terrain = null; // TerrainGPU (optional)
 		this.detail = null; // SeaDetail: gusts, slicks, windrows (optional)
 		this.shoreSim = null; // ShoreSim (optional)

@@ -34,6 +34,7 @@ import { Whale } from './world/marine/Whale.js';
 
 import { OceanFFT } from './ocean/OceanFFT.js';
 import { WaterSurface } from './ocean/WaterSurface.js';
+import { SeaCurrent } from './ocean/SeaCurrent.js';
 import { WaterMaterial } from './ocean/WaterMaterial.js';
 import { createFoamTexture } from './ocean/FoamTexture.js';
 import { ShoreWaves } from './ocean/ShoreWaves.js';
@@ -175,7 +176,9 @@ export class App {
 		if ( this.reef.setOcean ) this.reef.setOcean( this.fft ); // coral / sea fan sway follows the simulated swell
 		this.foamTexture = createFoamTexture( renderer );
 		this.oceanLOD = new CDLOD( { gridSize: Number( qs.get( 'G' ) || 32 ), leafSize: 8, levels: 12, minY: - 25, maxY: 25 } );
-		this.surface = new WaterSurface( { fft: this.fft, cdlod: this.oceanLOD, foamTexture: this.foamTexture } );
+		this.surface = new WaterSurface( { fft: this.fft, cdlod: this.oceanLOD, foamTexture: this.foamTexture, wake: ! qs.has( 'noWake' ) } );
+		// the sea's own set (m/s on world X / Z), read here and handed to the frame every frame
+		this.current = new SeaCurrent( Number( qs.get( 'current' ) ?? 1 ) );
 		this.surface.terrain = this.terrainGPU;
 		this.seaDetail = new SeaDetail();
 		this.surface.detail = this.seaDetail;
@@ -815,6 +818,11 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 
 		}
 
+		// the sea's set, before the frame moves: the controller carries the hull with it and lets the
+		// flow past the frame shake its attitude a little (see SeaCurrent / RovController)
+		this.current.update( dt );
+		this.rovCtl.current.copy( this.current.vec );
+
 		if ( this.rovActive && ! this.freeCam ) {
 
 			// at the onboard camera: the keys drive the frame
@@ -830,6 +838,10 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 			else this.player.update( dt );
 
 		}
+
+		// the mark the hull leaves on the surface, from the pose the controller has just written: the
+		// trail is on this frame, not the one before (foam band and rings, see WakeSim)
+		if ( this.surface.wake ) this.surface.wake.update( dt, this.rovCtl );
 
 		this.updateSun();
 
