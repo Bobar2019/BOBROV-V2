@@ -159,6 +159,8 @@ export class Player {
 		// the bench's inertial unit, last word on the sight: heading, look and horizon follow the
 		// sensor, so what the mouse and the turn keys just wrote is replaced — the same arbitration
 		// as the rudder on the frame. The tare is taken once per switch-on, on the pose held here.
+		// The horizon takes the list the other way round from the hull's roll: the hull lays its
+		// starboard down, the eye sees the ground rise on that side, so the eye turns opposite.
 		const imu = this.imu;
 		if ( imu ) {
 
@@ -167,12 +169,12 @@ export class Player {
 				this._imuTared = true;
 				this._imuTare.yaw = this.yaw - imu.yaw;
 				this._imuTare.pitch = this.pitch + imu.pitch;
-				this._imuTare.roll = - imu.roll;
+				this._imuTare.roll = this.roll + imu.roll;
 
 			}
 			this.yaw = wrapPi( imu.yaw + this._imuTare.yaw );
 			this.pitch = THREE.MathUtils.clamp( - imu.pitch + this._imuTare.pitch, - 1.5, 1.5 );
-			this.roll = imu.roll + this._imuTare.roll;
+			this.roll = - imu.roll + this._imuTare.roll;
 
 		} else if ( this.roll !== 0 ) {
 

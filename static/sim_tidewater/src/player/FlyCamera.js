@@ -94,7 +94,9 @@ export class FlyCamera {
 
 		// the bench's inertial unit, last word on the aim: the ROV held in the hand is the stick.
 		// The tare is taken once per switch-on, on the pose held here, so arming never swings the
-		// view; the mouse and the turn keys are replaced from that point on.
+		// view; the mouse and the turn keys are replaced from that point on. The horizon turns
+		// opposite to the hull's roll, for the same reason as the walker's: the hull's starboard
+		// going down is the ground rising on that side of the eye.
 		const imu = this.imu;
 		if ( imu ) {
 
@@ -103,12 +105,12 @@ export class FlyCamera {
 				this._imuTared = true;
 				this._imuTare.yaw = this.yaw - imu.yaw;
 				this._imuTare.pitch = this.pitch + imu.pitch;
-				this._imuTare.roll = - imu.roll;
+				this._imuTare.roll = this.roll + imu.roll;
 
 			}
 			this.yaw = wrapPi( imu.yaw + this._imuTare.yaw );
 			this.pitch = Math.max( - 1.55, Math.min( 1.55, - imu.pitch + this._imuTare.pitch ) );
-			this.roll = imu.roll + this._imuTare.roll;
+			this.roll = - imu.roll + this._imuTare.roll;
 
 		} else if ( this.roll !== 0 ) {
 
