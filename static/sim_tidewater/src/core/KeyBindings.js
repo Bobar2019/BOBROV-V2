@@ -18,16 +18,24 @@
 const CONTROLS_URL = '/api/sim/controls';
 
 // group : section du menu « Commandes du jeu » ; alts : codes fixes qui restent
-// acceptés en plus de la touche assignée (paires Maj/Alt gauche-droite).
+// acceptés en plus de la touche assignée (paires Maj/Alt gauche-droite) ;
+// detail : la précision affichée sous le libellé (menu et aide).
+//
+// Les huit directions du ROV sont des commandes distinctes : avancer / reculer
+// (surge), monter / descendre (heave), tourner à gauche / à droite (lacet) et
+// latéral gauche / droite (translation, « crabe »). Aucune touche ne porte deux
+// fonctions ; le latéral va sur les flèches pour ne pas heurter E (embarquer).
 export const KEY_ACTIONS = [
-	// ---- déplacements (à pied, à la nage, caméra libre, aux commandes du ROV)
-	{ id: 'forward', label: 'Avancer / poussée avant', group: 'move', def: 'KeyW' },
-	{ id: 'back', label: 'Reculer / marche arrière', group: 'move', def: 'KeyS' },
-	{ id: 'left', label: 'Aller à gauche / virer bâbord', group: 'move', def: 'KeyA' },
-	{ id: 'right', label: 'Aller à droite / virer tribord', group: 'move', def: 'KeyD' },
+	// ---- conduite (à pied, à la nage, caméra libre, aux commandes du ROV)
+	{ id: 'forward', label: 'Avancer', detail: 'poussée avant', group: 'move', def: 'KeyW' },
+	{ id: 'back', label: 'Reculer', detail: 'poussée arrière', group: 'move', def: 'KeyS' },
+	{ id: 'rise', label: 'Monter', detail: 'remontée verticale — sauter, nager, faire surface', group: 'move', def: 'Space' },
+	{ id: 'dive', label: 'Descendre', detail: 'plongée verticale — s’accroupir', group: 'move', def: 'KeyC', alts: [ 'ControlLeft', 'ControlRight' ] },
+	{ id: 'turn_left', label: 'Tourner à gauche', detail: 'lacet bâbord, sans glissement latéral', group: 'move', def: 'KeyA' },
+	{ id: 'turn_right', label: 'Tourner à droite', detail: 'lacet tribord, sans glissement latéral', group: 'move', def: 'KeyD' },
+	{ id: 'strafe_left', label: 'Latéral gauche', detail: 'translation bâbord (crabe)', group: 'move', def: 'ArrowLeft' },
+	{ id: 'strafe_right', label: 'Latéral droite', detail: 'translation tribord (crabe)', group: 'move', def: 'ArrowRight' },
 	{ id: 'sprint', label: 'Courir / plein gaz', group: 'move', def: 'ShiftLeft', alts: [ 'ShiftRight' ] },
-	{ id: 'rise', label: 'Sauter / remonter / faire surface', group: 'move', def: 'Space' },
-	{ id: 'dive', label: 'S’accroupir / plonger / descendre', group: 'move', def: 'KeyC', alts: [ 'ControlLeft', 'ControlRight' ] },
 	// ---- ROV et caméras
 	{ id: 'interact', label: 'Embarquer / quitter le ROV', group: 'rov', def: 'KeyE' },
 	{ id: 'free_cam', label: 'Caméra libre autour du ROV', group: 'rov', def: 'KeyF' },

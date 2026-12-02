@@ -36,15 +36,23 @@ CONTROLS_PATH = PROJECT_ROOT / "sim_controls.json"
 CONTROLS_VERSION = 1
 
 # Identifiants des commandes → code par défaut (None : non assignée).
+#
+# Les huit commandes de direction du ROV sont distinctes : avancer / reculer
+# (surge), monter / descendre (heave), tourner à gauche / à droite (lacet) et
+# latéral gauche / droite (translation, « crabe »). Une touche ne pilote jamais
+# deux fonctions ; les flèches portent le latéral pour ne pas heurter E
+# (embarquer / quitter).
 DEFAULT_KEYS: dict[str, str | None] = {
     # déplacements (marche, nage, caméra libre, ROV)
     "forward": "KeyW",
     "back": "KeyS",
-    "left": "KeyA",
-    "right": "KeyD",
-    "sprint": "ShiftLeft",
     "rise": "Space",
     "dive": "KeyC",
+    "turn_left": "KeyA",
+    "turn_right": "KeyD",
+    "strafe_left": "ArrowLeft",
+    "strafe_right": "ArrowRight",
+    "sprint": "ShiftLeft",
     # ROV
     "interact": "KeyE",
     "free_cam": "KeyF",
@@ -116,8 +124,10 @@ class SimControls:
                     raw = {}
                 stored = raw.get("keys") if isinstance(raw, dict) else None
                 if isinstance(stored, dict):
-                    # un fichier plus ancien (moins de commandes) reste utilisable :
-                    # les identifiants absents gardent leur défaut
+                    # fichier plus ancien (moins de commandes, ou identifiants
+                    # retirés comme left/right scindés en turn_/strafe_) :
+                    # les identifiants absents gardent leur défaut, les
+                    # inconnus sont ignorés sans invalider le reste
                     for action_id, code in stored.items():
                         if action_id in keys:
                             keys[action_id] = code

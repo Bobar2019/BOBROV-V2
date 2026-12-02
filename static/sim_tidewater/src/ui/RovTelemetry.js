@@ -235,17 +235,23 @@ export class RovTelemetry {
 
 	}
 
-	/** The 16 PWM echoes of the firmware frame, from the controller's three commands. */
+	/** The 16 PWM echoes of the firmware frame, from the controller's four commands. */
 	_pwm( rov ) {
 
 		const surge = clamp( rov.throttle, - 1, 1 );
 		const yaw = clamp( rov.steer, - 1, 1 );
+		const sway = clamp( rov.sway, - 1, 1 );
 		const heave = clamp( rov.vertical, - 1, 1 );
 		const pwm = new Array( 16 ).fill( 1500 );
 
 		// horizontals in an X: the two motors of a diagonal share a sign, the other diagonal
-		// opposes it on the rudder — a turn speeds one side up and slows the other down
-		const mix = [ surge + yaw, surge - yaw, surge + yaw, surge - yaw ];
+		// opposes it on the rudder — a turn speeds one side up and slows the other down. The
+		// crab slide splits them the other way, through the other pair of diagonals, so the
+		// frame slips sideways without turning.
+		const mix = [
+			surge + yaw - sway, surge - yaw + sway,
+			surge + yaw + sway, surge - yaw - sway,
+		];
 		for ( let i = 0; i < 4; i ++ ) pwm[ i ] = 1500 + 500 * clamp( mix[ i ], - 1, 1 );
 		// verticals: positive on the way up, as in the firmware's mixer
 		for ( let i = 4; i < 8; i ++ ) pwm[ i ] = 1500 + 500 * heave;

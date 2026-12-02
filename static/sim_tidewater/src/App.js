@@ -566,7 +566,7 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 		const r = this.rovCtl, p = this.player;
 		this.rovActive = false;
 		r.driven = false;
-		r.throttle = r.steer = r.vertical = 0;
+		r.throttle = r.steer = r.sway = r.vertical = 0;
 		this.rovCams.setMode( 'free' );
 		this.freeCam = false;
 		this.fly.velocity.set( 0, 0, 0 );
@@ -666,11 +666,16 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 
 		const inp = this.input;
 		const pad = inp.padCommand();
-		let throttle = 0, steer = 0, vertical = 0;
+		let throttle = 0, steer = 0, vertical = 0, sway = 0;
 		if ( KEYS.down( inp, 'forward' ) ) throttle = KEYS.down( inp, 'sprint' ) ? 1 : 0.7;
 		if ( KEYS.down( inp, 'back' ) ) throttle = - 0.7;
-		if ( KEYS.down( inp, 'left' ) ) steer += 1;
-		if ( KEYS.down( inp, 'right' ) ) steer -= 1;
+		// the rudder and the sway thrusters are two separate channels: « Tourner » writes the
+		// heading only, « Latéral » slides the hull only (positive sway = starboard, the
+		// controller's own sign)
+		if ( KEYS.down( inp, 'turn_left' ) ) steer += 1;
+		if ( KEYS.down( inp, 'turn_right' ) ) steer -= 1;
+		if ( KEYS.down( inp, 'strafe_left' ) ) sway -= 1;
+		if ( KEYS.down( inp, 'strafe_right' ) ) sway += 1;
 		if ( KEYS.down( inp, 'rise' ) ) vertical += 1;
 		if ( KEYS.down( inp, 'dive' ) ) vertical -= 1;
 		// the pad has the last word on an axis it deflects (and only on that one): a stick left
@@ -679,7 +684,7 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 		if ( pad.throttle ) throttle = pad.throttle;
 		if ( pad.steer ) steer = pad.steer;
 		if ( pad.vertical ) vertical = pad.vertical;
-		this.rovCtl.setInput( throttle, steer, dt, vertical );
+		this.rovCtl.setInput( throttle, steer, dt, vertical, sway );
 
 	}
 

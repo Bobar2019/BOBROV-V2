@@ -9,6 +9,8 @@ const HEIGHT = 1.75;
 // water depth (mean level over the feet) where you start swimming / find your feet again
 const SWIM_DEPTH = 1.35;
 const STAND_DEPTH = 1.1;
+// rad/s of the keyboard's own turn (the rudder keys): the mouse still aims the view
+const TURN_RATE = 1.8;
 
 const _v = new THREE.Vector3();
 const _fwd = new THREE.Vector3();
@@ -114,6 +116,10 @@ export class Player {
 		const look = inp.consumeLook();
 		this.yaw -= look.x * 0.0022;
 		this.pitch = THREE.MathUtils.clamp( this.pitch - look.y * 0.0022, - 1.5, 1.5 );
+		// « Tourner à gauche / à droite » also swings the walker and the swimmer: the same two
+		// commands as the ROV's rudder, and the lateral keys only slide (see updateWalk/Swim)
+		const turn = ( KEYS.down( inp, 'turn_left' ) ? 1 : 0 ) - ( KEYS.down( inp, 'turn_right' ) ? 1 : 0 );
+		if ( turn ) this.yaw += turn * TURN_RATE * dt;
 
 		this.nearRov = this.rovInReach();
 		if ( this.nearRov ) this.prompt = { key: KEYS.label( 'interact' ), text: 'Prendre le ROV' };
@@ -157,8 +163,8 @@ export class Player {
 		const wish = new THREE.Vector3();
 		if ( KEYS.down( inp, 'forward' ) ) wish.add( _fwd );
 		if ( KEYS.down( inp, 'back' ) ) wish.sub( _fwd );
-		if ( KEYS.down( inp, 'right' ) ) wish.add( _right );
-		if ( KEYS.down( inp, 'left' ) ) wish.sub( _right );
+		if ( KEYS.down( inp, 'strafe_right' ) ) wish.add( _right );
+		if ( KEYS.down( inp, 'strafe_left' ) ) wish.sub( _right );
 		if ( wish.lengthSq() > 0 ) wish.normalize();
 
 		const depth = this.waterH - this.position.y; // water depth at the feet
@@ -255,8 +261,8 @@ export class Player {
 		const wish = new THREE.Vector3();
 		if ( KEYS.down( inp, 'forward' ) ) wish.add( _fwd );
 		if ( KEYS.down( inp, 'back' ) ) wish.sub( _fwd );
-		if ( KEYS.down( inp, 'right' ) ) wish.add( _right );
-		if ( KEYS.down( inp, 'left' ) ) wish.sub( _right );
+		if ( KEYS.down( inp, 'strafe_right' ) ) wish.add( _right );
+		if ( KEYS.down( inp, 'strafe_left' ) ) wish.sub( _right );
 		if ( KEYS.down( inp, 'rise' ) ) wish.y += 1;
 		if ( KEYS.down( inp, 'dive' ) ) wish.y -= 1;
 		if ( wish.lengthSq() > 0 ) wish.normalize();

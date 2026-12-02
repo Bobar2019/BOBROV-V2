@@ -132,6 +132,8 @@ export class KeyMenu {
 
 			const text = h( 'span', 'tw-help-text' );
 			text.append( document.createTextNode( action.label ) );
+			// la précision du catalogue : lacet, translation, poussée…
+			if ( action.detail ) text.append( h( 'small', null, { text: action.detail } ) );
 			const alts = KEYS.alts( action.id );
 			if ( alts.length ) {
 

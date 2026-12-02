@@ -289,7 +289,10 @@ export class AppUI {
 			ui.setMode( rig === 'chase' ? 'ROV · Caméra de suivi'
 				: ! internal ? 'ROV · Caméra Libre'
 					: diving ? `ROV · ${ r.depth.toFixed( 1 ) } m` : 'ROV · Caméra Interne' );
-			if ( internal ) ui.setPrompt( KEYS.label( 'interact' ), `Sortir du ROV   ·   ${ KEYS.label( 'dive' ) } / ${ KEYS.label( 'rise' ) }  plonger / remonter` );
+			if ( internal ) ui.setPrompt( KEYS.label( 'interact' ),
+				`sortir   ·   ${ KEYS.label( 'turn_left' ) } / ${ KEYS.label( 'turn_right' ) }  tourner`
+				+ `   ·   ${ KEYS.label( 'strafe_left' ) } / ${ KEYS.label( 'strafe_right' ) }  latéral`
+				+ `   ·   ${ KEYS.label( 'dive' ) } / ${ KEYS.label( 'rise' ) }  descendre / monter` );
 			else ui.setPrompt( 'Clic droit', `Plonger (Vue Interne)   ·   ${ KEYS.label( 'interact' ) }  sortir` );
 
 			// the onboard screen is the cockpit's: its instruments take the ground the simulator's own

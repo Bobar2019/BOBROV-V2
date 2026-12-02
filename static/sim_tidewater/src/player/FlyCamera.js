@@ -3,12 +3,14 @@ import { KEYS } from '../core/KeyBindings.js';
 
 // Free-fly debug camera: drag (or pointer lock) to look, the movement keys to translate, sprint to
 // fly fast; rise / dive lift and lower the eye like they do everywhere else. Every key is the one
-// assigned in « Commandes du jeu » (core/KeyBindings.js).
+// assigned in « Commandes du jeu » (core/KeyBindings.js): « Tourner » swings the view (the same
+// rad/s as the stick), « Latéral » slides the eye sideways without turning it.
 // The cockpit's « Contrôle Simulateur 3D » pad block (input.sim_gamepad) does the same job with
 // its sticks: surge / sway / heave translate, and yaw / pitch turn the view at a steady rate, so
 // the pad and the keys add up instead of one taking over from the other.
 const LOOK_PER_PIXEL = 0.0022; // mouse sensitivity
 const STICK_TURN = 1.6; // rad/s at full stick deflection
+const KEY_TURN = 1.8; // rad/s on « Tourner à gauche / à droite »
 export class FlyCamera {
 
 	constructor( camera, dom, input ) {
@@ -53,6 +55,9 @@ export class FlyCamera {
 		const look = inp.consumeLook();
 		this.yaw -= look.x * LOOK_PER_PIXEL + stick.yaw * STICK_TURN * dt;
 		this.pitch -= look.y * LOOK_PER_PIXEL - stick.pitch * STICK_TURN * dt;
+		// the rudder keys swing the eye at a steady rate, exactly like the stick's yaw
+		if ( KEYS.down( inp, 'turn_left' ) ) this.yaw += KEY_TURN * dt;
+		if ( KEYS.down( inp, 'turn_right' ) ) this.yaw -= KEY_TURN * dt;
 		this.pitch = Math.max( - 1.55, Math.min( 1.55, this.pitch ) );
 		this.apply();
 
@@ -64,8 +69,8 @@ export class FlyCamera {
 		const move = new THREE.Vector3();
 		if ( KEYS.down( inp, 'forward' ) ) move.add( this._fwd );
 		if ( KEYS.down( inp, 'back' ) ) move.sub( this._fwd );
-		if ( KEYS.down( inp, 'right' ) ) move.add( this._right );
-		if ( KEYS.down( inp, 'left' ) ) move.sub( this._right );
+		if ( KEYS.down( inp, 'strafe_right' ) ) move.add( this._right );
+		if ( KEYS.down( inp, 'strafe_left' ) ) move.sub( this._right );
 		if ( KEYS.down( inp, 'rise' ) ) move.y += 1;
 		if ( KEYS.down( inp, 'dive' ) ) move.y -= 1;
 		if ( move.lengthSq() > 0 ) move.normalize(); // a key is always full speed

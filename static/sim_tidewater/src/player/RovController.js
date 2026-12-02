@@ -4,7 +4,8 @@ import { WORLD } from '../world/WorldLayout.js';
 const clamp = THREE.MathUtils.clamp;
 const DEG = Math.PI / 180;
 
-const _f = new THREE.Vector3();
+const _f = new THREE.Vector3(); // surge axis (ahead)
+const _r = new THREE.Vector3(); // sway axis (starboard)
 const _e = new THREE.Euler( 0, 0, 0, 'YXZ' );
 
 // shortest way round on the circle: the heading has no end (and the telemetry's wraps at ±π)
@@ -12,10 +13,14 @@ const wrapPi = ( a ) => Math.atan2( Math.sin( a ), Math.cos( a ) );
 
 // Kinematic ROV: the test vehicle of the bench. Unlike the boat it replaced, there is no rigid
 // body to integrate — an ROV is close to neutrally buoyant and driven by thrusters, so the
-// controller writes the pose straight onto the model's group:
+// controller writes the pose straight onto the model's group. The eight-thruster set gives four
+// independent directions, each on its own command (Commandes du jeu / F2):
 //
-//   W / S    surge (forward / astern)        C / Ctrl   dive
-//   A / D    yaw                             Space      surface
+//   surge   ahead / astern, along the heading    yaw     turn to port / starboard, in place
+//   sway    sideways, across the heading         heave   surface / dive
+//
+// Turning is a pure rotation: the rudder writes the heading and never adds a sideways push, and
+// the sway thrusters translate without turning the frame. The two never share a key.
 //
 // Depth is the state that matters: it is held between the surface and the seabed (the terrain
 // height under the frame, less a clearance), and the frame floats on the swell at depth 0.
@@ -35,7 +40,8 @@ export class RovController {
 		this.roll = 0;
 
 		this.throttle = 0; // -1..1 (lever, smoothed)
-		this.steer = 0; // -1..1
+		this.steer = 0; // -1..1 (rudder: + port, - starboard)
+		this.sway = 0; // -1..1 (lateral thrust: + starboard, - port)
 		this.vertical = 0; // -1..1 (dive .. surface)
 		this.driven = false;
 
@@ -69,6 +75,7 @@ export class RovController {
 
 		this.maxDepth = 40; // m, also limited by the seabed
 		this.maxSpeed = 2.6; // m/s at full thrust
+		this.lateralSpeed = 1.7; // m/s at full sway thrust (the side thrusters are weaker)
 		this.diveSpeed = 1.1; // m/s
 		this.turnRate = 0.9; // rad/s at full rudder
 		this.slot = query.allocate( 'rov', 1 );
@@ -99,11 +106,12 @@ export class RovController {
 
 	}
 
-	setInput( throttle, steer, dt, vertical = 0 ) {
+	setInput( throttle, steer, dt, vertical = 0, sway = 0 ) {
 
 		const k = 1 - Math.exp( - dt * 6 );
 		this.throttle += ( throttle - this.throttle ) * k;
 		this.steer += ( steer - this.steer ) * k;
+		this.sway += ( sway - this.sway ) * k;
 		this.vertical += ( vertical - this.vertical ) * ( 1 - Math.exp( - dt * 4 ) );
 
 	}
@@ -135,10 +143,16 @@ export class RovController {
 		const floor = Math.max( 0, this.waterH - ground - draft - 0.35 ); // keep the frame off the bottom
 		this.depth = clamp( this.depth, 0, Math.min( this.maxDepth, floor ) );
 
-		// ---- surge: thrust along the heading, with the drag of the frame as the response lag
+		// ---- surge and sway: thrust along the heading and across it (the eight-thruster set).
+		// The frame points local +Z and its starboard is local −X (the onboard camera looks down
+		// −Z after the flip), so the two axes below are the model's own, rotated by the heading.
+		// Both feed one velocity, so a turn only changes the heading and a sway only slides the
+		// frame: neither command leaks into the other.
 		_f.set( Math.sin( this.yaw ), 0, Math.cos( this.yaw ) ).multiplyScalar( this.throttle * this.maxSpeed );
-		this.velocity.x += ( _f.x - this.velocity.x ) * ( 1 - Math.exp( - dt * 1.7 ) );
-		this.velocity.z += ( _f.z - this.velocity.z ) * ( 1 - Math.exp( - dt * 1.7 ) );
+		_r.set( - Math.cos( this.yaw ), 0, Math.sin( this.yaw ) ).multiplyScalar( this.sway * this.lateralSpeed );
+		const lag = 1 - Math.exp( - dt * 1.7 );
+		this.velocity.x += ( _f.x + _r.x - this.velocity.x ) * lag;
+		this.velocity.z += ( _f.z + _r.z - this.velocity.z ) * lag;
 
 		// ---- heading
 		const authority = 0.35 + 0.65 * clamp( Math.abs( this.throttle ) + 0.35, 0, 1 );

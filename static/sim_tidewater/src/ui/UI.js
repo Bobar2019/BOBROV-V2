@@ -2122,7 +2122,7 @@ export class UI {
 		const kb = ( id ) => `<kbd data-key="${ id }">${ esc( KEYS.label( id ) ) }</kbd>`;
 		const k = ( ...keys ) => keys.map( ( x ) => `<kbd>${ x }</kbd>` ).join( '' );
 		const row = ( keys, text ) => `<div class="tw-help-row"><span class="tw-keys">${ keys }</span><span class="tw-help-text">${ text }</span></div>`;
-		const wasd = `<span class="tw-wasd">${ kb( 'forward' ) }${ kb( 'left' ) }${ kb( 'back' ) }${ kb( 'right' ) }</span>`;
+		const wasd = `<span class="tw-wasd">${ kb( 'forward' ) }${ kb( 'turn_left' ) }${ kb( 'back' ) }${ kb( 'turn_right' ) }</span>`;
 		const mouse = `<kbd class="tw-kbd-ico" aria-label="Mouse">${ icon( 'mouse' ) }</kbd>`;
 
 		const el = this.helpEl = h( 'div', 'tw-help tw-interactive', { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tw-help-title', hidden: true } );
@@ -2138,11 +2138,12 @@ export class UI {
 				<div class="tw-help-grid">
 					<section>
 						<h3>Move</h3>
-						${ row( wasd, 'Move' ) }
+						${ row( wasd, 'Thrust and turn<small>W/S: ahead and astern · A/D: yaw in place, no sideways drift</small>' ) }
+						${ row( kb( 'strafe_left' ) + kb( 'strafe_right' ), 'Slide sideways<small>Lateral thrusters (crab): the frame keeps its heading</small>' ) }
 						${ row( mouse, 'Look around<small>Click to capture</small>' ) }
 						${ row( kb( 'sprint' ), 'Sprint, full thrust' ) }
-						${ row( kb( 'rise' ), 'Jump, swim up, surface' ) }
-						${ row( kb( 'dive' ), 'Crouch, dive' ) }
+						${ row( kb( 'rise' ), 'Rise<small>Jump on foot, swim up, surface, lift the ROV</small>' ) }
+						${ row( kb( 'dive' ), 'Dive<small>Crouch on foot, swim down, lower the ROV</small>' ) }
 						${ row( 'Manette', 'Gamepad<small>Cadre “Contrôle Simulateur 3D” des réglages : vol libre, vues, projecteurs</small>' ) }
 					</section>
 					<section>
@@ -2165,7 +2166,7 @@ export class UI {
 					</section>
 				</div>
 				<div class="tw-help-guide">
-					<span><b>Test vehicle:</b> the ROV floating off the pier head. <kbd data-key="interact">E</kbd> takes it and the right-click menu dives into its onboard camera; there <kbd data-key="forward">W</kbd>/<kbd data-key="back">S</kbd> thrust and <kbd data-key="rise">Space</kbd>/<kbd data-key="dive">C</kbd> rise and dive. <kbd data-key="free_cam">F</kbd> goes back to the free camera around the frame.</span>
+					<span><b>Test vehicle:</b> the ROV floating off the pier head. <kbd data-key="interact">E</kbd> takes it and the right-click menu dives into its onboard camera; there <kbd data-key="forward">W</kbd>/<kbd data-key="back">S</kbd> thrust, <kbd data-key="turn_left">A</kbd>/<kbd data-key="turn_right">D</kbd> turn in place and <kbd data-key="strafe_left">←</kbd>/<kbd data-key="strafe_right">→</kbd> slide it sideways without turning, while <kbd data-key="rise">Space</kbd>/<kbd data-key="dive">C</kbd> rise and dive. <kbd data-key="free_cam">F</kbd> goes back to the free camera around the frame.</span>
 				</div>
 				<div class="tw-help-foot">
 					<button type="button" class="tw-help-keys-btn">${ icon( 'keyboard' ) }<span>Personnaliser les touches</span></button>
@@ -2196,7 +2197,8 @@ export class UI {
 				<div class="tw-start-title">BOBROV SIMULATOR</div>
 				<button type="button" class="tw-start-cta"><span class="tw-start-pulse" aria-hidden="true"></span>${ icon( 'mouse' ) }<span>Click to explore</span></button>
 				<div class="tw-start-keys">
-					<span><span class="tw-wasd"><kbd data-key="forward">W</kbd><kbd data-key="left">A</kbd><kbd data-key="back">S</kbd><kbd data-key="right">D</kbd></span>Move</span>
+					<span><span class="tw-wasd"><kbd data-key="forward">W</kbd><kbd data-key="turn_left">A</kbd><kbd data-key="back">S</kbd><kbd data-key="turn_right">D</kbd></span>Thrust / turn</span>
+					<span><kbd data-key="strafe_left">←</kbd><kbd data-key="strafe_right">→</kbd>Slide</span>
 					<span><kbd class="tw-kbd-ico">${ icon( 'mouse' ) }</kbd>Look</span>
 					<span><kbd data-key="interact">E</kbd>Interact</span>
 					<span><kbd data-key="settings">H</kbd>Settings</span>

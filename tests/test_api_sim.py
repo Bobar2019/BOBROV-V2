@@ -133,6 +133,36 @@ def test_write_is_atomic_and_leaves_no_temporary(client, controls):
     assert not controls._path.with_name(controls._path.name + ".tmp").exists()
 
 
+# Les huit directions du ROV : poussée, verticalité, lacet et translation sont
+# quatre canaux distincts, chacun sur sa propre commande.
+DIRECTIONS = ("forward", "back", "rise", "dive",
+              "turn_left", "turn_right", "strafe_left", "strafe_right")
+
+
+def test_eight_rov_directions_are_distinct():
+    """Les huit directions existent et ne partagent aucune touche."""
+    assert all(action in DEFAULT_KEYS for action in DIRECTIONS)
+    codes = [DEFAULT_KEYS[action] for action in DIRECTIONS]
+    assert len(set(codes)) == len(codes), "deux directions partagent une touche"
+    # ni le lacet ni le latéral ne heurtent « embarquer / quitter »
+    assert DEFAULT_KEYS["interact"] not in (
+        DEFAULT_KEYS["turn_left"], DEFAULT_KEYS["turn_right"],
+        DEFAULT_KEYS["strafe_left"], DEFAULT_KEYS["strafe_right"])
+
+
+def test_legacy_file_gets_the_new_directions(tmp_path):
+    """Fichier d'avant la scission left/right : les nouvelles clés prennent leur défaut."""
+    path = tmp_path / "sim_controls.json"
+    path.write_text(json.dumps({"version": 1, "keys": {
+        "forward": "KeyZ", "left": "KeyJ", "right": "KeyK",
+    }}), encoding="utf-8")
+    keys = SimControls(path).get()["keys"]
+    assert keys["forward"] == "KeyZ"  # le réglage du pilote est conservé
+    for action in DIRECTIONS[1:]:
+        assert keys[action] == DEFAULT_KEYS[action], action
+    assert "left" not in keys and "right" not in keys  # identifiants retirés
+
+
 def test_catalogue_matches_the_frontend():
     """Le catalogue Python et celui du simulateur (KeyBindings.js) sont identiques."""
     source = KEYS_JS.read_text(encoding="utf-8")
