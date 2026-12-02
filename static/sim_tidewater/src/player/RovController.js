@@ -73,6 +73,11 @@ export class RovController {
 		this._aligned = false; // the heading has been laid on the telemetry's once
 		this._yawOffset = 0; // where the telemetry's heading was picked up
 
+		// the bench's inertial unit (net/ImuBridge): while it holds, its attitude *is* the pose — the
+		// rudder and the trim stand down, the surge, the sway and the heave keep their keys
+		this.imu = null;
+		this._imuWeight = 0; // 0..1: ramp in and out of the sensor's handover
+
 		this.maxDepth = 40; // m, also limited by the seabed
 		this.maxSpeed = 2.6; // m/s at full thrust
 		this.lateralSpeed = 1.7; // m/s at full sway thrust (the side thrusters are weaker)
@@ -103,6 +108,15 @@ export class RovController {
 	setExternalAttitude( attitude ) {
 
 		this.external = attitude || null;
+
+	}
+
+	// The attitude of the bench's BNO085 (net/ImuBridge), or null to hand the pose back to the
+	// keys. The heading arrives already tared on the model's own, so it is written straight: no
+	// offset is picked up here, and the frame never spins when the mode is switched on.
+	setImuAttitude( attitude ) {
+
+		this.imu = attitude || null;
 
 	}
 
@@ -156,7 +170,9 @@ export class RovController {
 
 		// ---- heading
 		const authority = 0.35 + 0.65 * clamp( Math.abs( this.throttle ) + 0.35, 0, 1 );
-		this.yaw += this.steer * this.turnRate * authority * dt;
+		// an inertial unit on the bench writes the heading itself: the rudder stands down while it
+		// holds and picks up again, without a snap, from wherever the sensor left the frame
+		if ( ! this.imu ) this.yaw += this.steer * this.turnRate * authority * dt;
 
 		this.position.x += ( this.velocity.x + this.current.x ) * dt;
 		this.position.z += ( this.velocity.z + this.current.y ) * dt;
@@ -236,12 +252,28 @@ export class RovController {
 
 		}
 
+		// the bench's inertial unit: its attitude replaces the trim and the rudder outright. It is
+		// always the freshest reading there is (a frame older than half a second is dropped by the
+		// bridge), so it is blended stiffly — the weight only smooths the instant the mode is
+		// switched on, or the instant its frames stop and the keys take the frame back.
+		this._imuWeight += ( ( this.imu ? 1 : 0 ) - this._imuWeight ) * ( 1 - Math.exp( - dt * 10 ) );
+		if ( this.imu ) {
+
+			const k = this._imuWeight;
+			this.pitch += ( this.imu.pitch - this.pitch ) * k;
+			this.roll += ( this.imu.roll - this.roll ) * k;
+			this.yaw += wrapPi( this.imu.yaw - this.yaw ) * k;
+
+		}
+
 		// ---- the flow past the hull (the sea's set): a slight wobble on both axes, a fraction of a
 		// degree, so the instruments read a frame held in moving water rather than a tripod. It goes
 		// into the pose below and not into the trim above, so it never builds up, and it fades out
-		// when a real frame on the link takes the attitude over.
+		// when a real frame or the bench's unit takes the attitude over — a hand-held frame reads
+		// the sensor, not the sea.
 		this._clock += dt;
-		const wob = this.turbulence * Math.min( 1, Math.hypot( this.current.x, this.current.y ) / 0.3 ) * ( 1 - this._extWeight );
+		const held = Math.max( this._extWeight, this._imuWeight );
+		const wob = this.turbulence * Math.min( 1, Math.hypot( this.current.x, this.current.y ) / 0.3 ) * ( 1 - held );
 		const w = this._clock;
 		this._wobblePitch = wob * ( Math.sin( w * 1.7 ) * 0.6 + Math.sin( w * 2.9 + 1.3 ) * 0.4 );
 		this._wobbleRoll = wob * ( Math.sin( w * 1.3 + 2.1 ) * 0.6 + Math.sin( w * 3.7 + 0.7 ) * 0.4 );

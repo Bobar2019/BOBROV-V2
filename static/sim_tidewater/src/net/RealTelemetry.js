@@ -41,9 +41,13 @@ const PITCH_SIGN = - 1;
 const YAW_SIGN = - 1;
 // the scene's switches (saveInvert) flip any of them: they turn the model the other way round in the
 // 3D scene, they do not re-read the sensor.
+//
+// The inertial unit's own bridge (net/ImuBridge.js) reads the same quaternion the same way: these
+// three and decode() are its single source, so the WebSocket and the HTTP route can never disagree.
+export { ROLL_SIGN, PITCH_SIGN, YAW_SIGN };
 
 /** The cockpit's decode: a unit quaternion to roll, pitch and yaw (radians). */
-function decode( q ) {
+export function decode( q ) {
 
 	let w = Number( q[ 0 ] ), x = Number( q[ 1 ] ), y = Number( q[ 2 ] ), z = Number( q[ 3 ] );
 	const n = Math.hypot( w, x, y, z );

@@ -59,6 +59,8 @@ DEFAULT_KEYS: dict[str, str | None] = {
     "lights": "KeyL",
     "internal_view": None,
     "chase_cam": None,
+    # la centrale inertielle (BNO085, flux WebSocket /api/sim/imu)
+    "imu": "KeyI",
     # ambiance / interface
     "pause_time": "KeyT",
     "mute": "KeyM",

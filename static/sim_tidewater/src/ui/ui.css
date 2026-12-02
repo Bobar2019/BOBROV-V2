@@ -739,6 +739,22 @@ body {
 	border-color: rgba(255, 122, 133, 0.4);
 }
 
+/* the bench's inertial unit (net/ImuBridge): same pill, its own colour sense — green with the
+   BNO085's frames, amber while the mode is armed but nothing arrives, gone when the mode is off */
+.tw-imu {
+	margin-left: calc(6 * var(--tw-u));
+}
+
+.tw-imu[data-imu='live'] {
+	color: var(--tw-aqua);
+	border-color: rgba(var(--tw-aqua-rgb), 0.45);
+}
+
+.tw-imu[data-imu='wait'] {
+	color: var(--tw-sun);
+	border-color: rgba(var(--tw-sun-rgb), 0.4);
+}
+
 /* top-centre: notifications */
 .tw-toasts {
 	position: absolute;

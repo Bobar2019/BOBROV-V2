@@ -61,6 +61,7 @@ import { Player } from './player/Player.js';
 import { RovController } from './player/RovController.js';
 import { RovCameras } from './player/RovCameras.js';
 import { RealTelemetry } from './net/RealTelemetry.js';
+import { ImuBridge } from './net/ImuBridge.js';
 import { Vegetation } from './world/Vegetation.js';
 import { SoundScape } from './audio/SoundScape.js';
 import { updateCameraVelocity, useStaticVelocity } from './post/CameraVelocity.js';
@@ -294,6 +295,9 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 		this.rovCams = new RovCameras( { camera, input: this.input } );
 		// the real vehicle on the link, if one answers: its attitude poses the frame (net/RealTelemetry)
 		this.real = new RealTelemetry();
+		// the bench's BNO085, on its own switch (net/ImuBridge): the socket is only open while the
+		// mode is on, and the tare is laid on the heading the frame holds at that instant
+		this.imu = new ImuBridge( { getYaw: () => this.rovCtl.yaw, invert: this.real.invert } );
 		this.rovMenu = new RovMenu( {
 			camera, canvas: engine.domElement,
 			onDive: () => this.setRovCamera( 'internal' ),
@@ -652,6 +656,24 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 
 	}
 
+	// The bench's inertial unit (« Centrale inertielle », net/ImuBridge): the BNO085's attitude poses
+	// the frame over its WebSocket, the socket only living as long as the mode does. Switching on
+	// tares the heading on the frame's own, so the model never spins on the press; switching off
+	// hands roll, pitch and heading back to the keys, and the rudder picks up where the sensor left it.
+	toggleImu() {
+
+		if ( ! this.imu ) return;
+		const on = this.imu.toggle();
+		if ( this.ui ) {
+
+			const key = KEYS.label( 'imu' );
+			this.ui.ui.toast( on ? `Centrale inertielle : armée   —   ${ key } pour rendre la main`
+				: 'Centrale inertielle : arrêtée   —   les touches pilotent le ROV' );
+
+		}
+
+	}
+
 	// P, or the right-click menu
 	toggleRovLights() {
 
@@ -775,10 +797,18 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 
 		// ---- the real frame on the link, before the cameras read the pose: the onboard view then
 		// follows its roll, pitch and heading, and so does the model seen from the free camera
+		// the bench's unit first: its attitude, when it is fresh, is the one the frame keeps — the
+		// link's own handover then stands aside rather than fighting it
+		if ( this.imu ) {
+
+			this.imu.update( dt );
+			this.rovCtl.setImuAttitude( this.imu.attitude() );
+
+		}
 		if ( this.real ) {
 
 			this.real.update( dt );
-			this.rovCtl.setExternalAttitude( this.real.attitude() );
+			this.rovCtl.setExternalAttitude( this.rovCtl.imu ? null : this.real.attitude() );
 
 		}
 
@@ -796,6 +826,9 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 		// « Caméra de suivi »: the eye is bolted to the hull where the free flight left it, and the
 		// frame takes the controls back — the same press releases it
 		if ( KEYS.hit( this.input, 'chase_cam' ) || this.input.simHit( 'sim_cam_chase' ) ) this.toggleChaseCam();
+		// « Centrale inertielle »: the BNO085 poses the frame over its WebSocket while the mode is
+		// on — opened on this press, closed on the next. Thrust, sway and depth stay the keys'.
+		if ( KEYS.hit( this.input, 'imu' ) ) this.toggleImu();
 		// the pilot's flashlight, or the ROV's projectors while he is aboard. The simulator's
 		// « Projecteurs » button always works the frame's projectors, from any camera.
 		const padLight = this.input.simHit( 'sim_light' );

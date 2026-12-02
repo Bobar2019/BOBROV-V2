@@ -51,7 +51,7 @@ Le backend repose sur Python **3.11 ou supérieur** (validé également avec des
 - `app/video.py` expose les caméras V4L2 en MJPEG sans réencodage intermédiaire.
 - `app/network.py`, `app/videos.py` et `app/routers/` regroupent les API réseau, médiathèque, configuration, système et rapports de bug.
 
-La télémétrie est actuellement consultée par API HTTP (`/api/system/telemetry`). Les WebSockets font partie de l'évolution prévue mais ne sont pas encore un transport applicatif actif : le README ne les présente donc pas comme disponibles.
+La télémétrie est consultée par API HTTP (`/api/system/telemetry`). Un seul flux WebSocket existe : `WS /api/sim/imu`, ouvert par le simulateur 3D uniquement en mode « Centrale inertielle » (touche `I` par défaut) pour poser le ROV 3D sur l'attitude réelle du BNO085 ; il est refermé en sortant du mode.
 
 ### Frontend
 

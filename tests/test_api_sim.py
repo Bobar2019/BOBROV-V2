@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient
 from app import sim_controls
 from app.config import PROJECT_ROOT
 from app.main import app
+from app.routers import api_sim
 from app.sim_controls import DEFAULT_KEYS, SimControls
 
 KEYS_JS = PROJECT_ROOT / "static" / "sim_tidewater" / "src" / "core" / "KeyBindings.js"
@@ -177,3 +178,55 @@ def test_catalogue_matches_the_frontend():
         checked += 1
         assert (entry.group(2) or None) == DEFAULT_KEYS[entry.group(1)], entry.group(1)
     assert checked == len(DEFAULT_KEYS), "toutes les commandes n'ont pas de « def » lisible"
+
+
+# ── la centrale inertielle (BNO085, flux WebSocket /api/sim/imu) ────────────
+
+
+class _StubLink:
+    """Liaison série figée : la dernière trame que le flux doit republier."""
+
+    def __init__(self, telemetry):
+        self._telemetry = telemetry
+
+    def get_telemetry(self):
+        return self._telemetry
+
+
+def test_inertial_unit_has_its_own_default():
+    """« Centrale inertielle » : KeyI par défaut, et aucune autre commande sur cette touche."""
+    assert DEFAULT_KEYS["imu"] == "KeyI"
+    owners = [action for action, code in DEFAULT_KEYS.items() if code == "KeyI"]
+    assert owners == ["imu"], "KeyI est déjà prise"
+
+
+def test_legacy_file_gets_the_inertial_unit(tmp_path):
+    """Fichier du Pi d'avant la centrale : la clé est complétée par son défaut, le reste intact."""
+    path = tmp_path / "sim_controls.json"
+    path.write_text(json.dumps({"version": 1, "keys": {
+        "forward": "ArrowUp", "back": "ArrowDown", "internal_view": "Semicolon",
+    }}), encoding="utf-8")
+    keys = SimControls(path).get()["keys"]
+    assert keys["imu"] == DEFAULT_KEYS["imu"]
+    assert keys["internal_view"] == "Semicolon"  # le réglage du pilote est conservé
+
+
+def test_imu_stream_republishes_the_frame(monkeypatch, controls):
+    """La WS pousse la trame série : quaternion w/x/y/z, gyro en °/s, âge de la trame."""
+    frame = {"quat": [0.5, 0.5, 0.5, 0.5], "gyro": [1.0, -2.5, 0.25], "age_s": 0.08}
+    monkeypatch.setattr(api_sim, "get_serial_link", lambda: _StubLink(frame))
+    with TestClient(app).websocket_connect("/api/sim/imu") as socket:
+        sample = socket.receive_json()
+    assert sample["quat"] == [0.5, 0.5, 0.5, 0.5]
+    assert sample["gyro"] == [1.0, -2.5, 0.25]
+    assert sample["age_s"] == 0.08
+    assert isinstance(sample["t"], int) and sample["t"] > 0
+
+
+def test_imu_stream_is_mute_without_telemetry(monkeypatch, controls):
+    """Liaison muette : « quat » nul, jamais une orientation à zéro — le client lit « en attente »."""
+    monkeypatch.setattr(api_sim, "get_serial_link", lambda: _StubLink(None))
+    with TestClient(app).websocket_connect("/api/sim/imu") as socket:
+        sample = socket.receive_json()
+    assert sample["quat"] is None
+    assert sample["gyro"] is None

@@ -215,6 +215,21 @@ export class AppUI {
 
 		}
 
+		// ---------------------------------------------------------------- the bench's inertial unit
+		// (net/ImuBridge). Its own folder: the sensor is on the bench, the vehicle above is out at
+		// sea — the two links never share a switch. The button is the key's twin and follows the
+		// player's mapping, the two rows say what the HUD's pill says.
+		if ( app.imu ) {
+		
+			const imu = cam.addFolder( 'Centrale inertielle', { icon: 'bolt' } );
+			const imuLabel = () => `Centrale inertielle (${ KEYS.label( 'imu' ) })`;
+			const imuBtn = imu.addButton( { label: imuLabel(), icon: 'bolt', tooltip: 'Le ROV 3D prend l\'attitude du BNO085, en direct par WebSocket. Le cap est taré à l\'activation ; poussée, latéral et profondeur restent aux touches. Sans trame reçue, les touches reprennent la main.', onClick: () => app.toggleImu() } );
+			KEYS.onChange( () => imuBtn.setLabel( imuLabel() ) );
+			imu.addInfo( { label: 'État', get: () => app.imu.stateLabel() } );
+			imu.addInfo( { label: 'Flux', get: () => `ws ${ app.imu.active ? 'ouvert' : 'fermé' }` } );
+		
+		}
+		
 		// ---------------------------------------------------------------- Effects
 		const fx = ui.addTab( 'effects', 'Effects', 'effects' );
 		const post = fx.addFolder( 'Post-processing', { icon: 'sparkles' } );
@@ -272,6 +287,8 @@ export class AppUI {
 		ui.setStats( { fps: app.fps, frameMs: dt * 1000 } );
 		// the link to a real vehicle, up under the brand (net/RealTelemetry)
 		if ( app.real ) ui.setLink( { state: app.real.state, driving: app.real.driving, ageS: app.real.ageS } );
+		// the bench's inertial unit, beside it (net/ImuBridge): hidden unless the mode is on
+		if ( app.imu ) ui.setImu( { state: app.imu.state } );
 		this.s.renderScale = app.post.scale;
 
 		const p = app.player;

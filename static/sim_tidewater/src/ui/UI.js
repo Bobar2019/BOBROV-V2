@@ -1955,9 +1955,16 @@ export class UI {
 		this.linkDot = h( 'span', 'tw-link-dot' );
 		this.linkText = h( 'span', 'tw-link-text' );
 		this.linkEl.append( this.linkDot, this.linkText );
-
-		tl.append( stats, brand, this.linkEl );
-
+		
+		// the bench's inertial unit (net/ImuBridge): the same pill, shown only while the mode is
+		// on — green when the BNO085 frames arrive, amber while its stream is mute
+		this.imuEl = h( 'div', 'tw-link tw-imu', { role: 'status', 'data-imu': 'off', hidden: true } );
+		this.imuDot = h( 'span', 'tw-link-dot' );
+		this.imuText = h( 'span', 'tw-link-text' );
+		this.imuEl.append( this.imuDot, this.imuText );
+		
+		tl.append( stats, brand, this.linkEl, this.imuEl );
+		
 		// top-centre: notifications
 		this.toastsEl = h( 'div', 'tw-toasts', { 'aria-live': 'polite' } );
 
@@ -2151,6 +2158,7 @@ export class UI {
 						${ row( kb( 'interact' ), 'Interact<small>Take / leave the ROV</small>' ) }
 						${ row( 'Right click', 'ROV menu<small>Plonger, caméra, projecteurs</small>' ) }
 						${ row( kb( 'free_cam' ), 'Free camera<small>Free / onboard camera in the ROV</small>' ) }
+						${ row( kb( 'imu' ), 'Centrale inertielle<small>Le ROV 3D prend l\'attitude du BNO085 (WebSocket) : poussée et profondeur restent aux touches</small>' ) }
 						${ row( kb( 'internal_view' ) + kb( 'chase_cam' ), 'Onboard / chase camera<small>Assign them in « Commandes du jeu »</small>' ) }
 						${ row( kb( 'pause_time' ), 'Pause time' ) }
 						${ row( kb( 'lights' ), 'Flashlight<small>ROV projectors when piloting</small>' ) }
@@ -2868,6 +2876,27 @@ export class UI {
 
 	}
 
+	// The bench's inertial unit (net/ImuBridge): green while the BNO085 frames pose the frame,
+	// amber while the mode is on but nothing arrives, gone when the mode is off. Kept apart from
+	// the link's pill: the vehicle over there and the sensor on the bench are two different
+	// things, and both can be on at once.
+	setImu( s = {} ) {
+	
+		const st = s.state || 'off';
+		const state = st === 'live' ? 'live' : st === 'waiting' ? 'wait' : 'off';
+		if ( state === this._imuState ) return;
+		this._imuState = state;
+		this.imuEl.hidden = state === 'off';
+		this.imuEl.dataset.imu = state;
+		this.imuText.textContent = state === 'live' ? 'IMU : ACTIF'
+			: state === 'wait' ? 'IMU : EN ATTENTE' : '';
+		// the tooltip names the key that switches it, as the player assigned it
+		this.imuEl.dataset.tip = state === 'live'
+			? `Attitude du BNO085 en direct : le ROV 3D suit la centrale (${ KEYS.label( 'imu' ) } pour rendre la main)`
+			: 'Centrale inertielle armée, aucune trame reçue : les commandes clavier gardent le ROV';
+	
+	}
+	
 	// onboard camera: the real cockpit's telemetry, fed with the frame's own pose
 	// ( { visible, rov: RovController } ), in place of the depth sounder it duplicates
 	setTelemetry( t = {} ) {
