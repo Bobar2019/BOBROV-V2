@@ -41,10 +41,14 @@ export class FlyCamera {
 	}
 
 	// The attitude of the bench's BNO085 (net/ImuBridge), or null to give the eye its own aim back.
+	// Called every frame with the very same sample while the unit holds: only a change of sample
+	// (arming, or the flow handing the eye back) starts a new tare — re-taring on every frame would
+	// cancel each step and leave the eye frozen where it was.
 	setImuAttitude( attitude ) {
 
-		this.imu = attitude || null;
-		this._imuTared = false;
+		const next = attitude || null;
+		if ( next !== this.imu ) this._imuTared = false;
+		this.imu = next;
 
 	}
 

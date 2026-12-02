@@ -77,11 +77,14 @@ export class Player {
 	}
 
 	// The attitude of the bench's BNO085 (net/ImuBridge), or null to give the walker its own sight
-	// back. Switching it on (or off) re-tares on the next frame.
+	// back. Called every frame with the very same sample while the unit holds: only a change of
+	// sample starts a new tare — re-taring on every frame would cancel each step and leave the
+	// walker's heading frozen where it stood when the mode was armed.
 	setImuAttitude( attitude ) {
 
-		this.imu = attitude || null;
-		this._imuTared = false;
+		const next = attitude || null;
+		if ( next !== this.imu ) this._imuTared = false;
+		this.imu = next;
 
 	}
 
