@@ -11,6 +11,10 @@ import { KEYS } from '../core/KeyBindings.js';
 const LOOK_PER_PIXEL = 0.0022; // mouse sensitivity
 const STICK_TURN = 1.6; // rad/s at full stick deflection
 const KEY_TURN = 1.8; // rad/s on « Tourner à gauche / à droite »
+
+// shortest way round on the circle: the heading has no end (and the sensor's wraps at ±π)
+const wrapPi = ( a ) => Math.atan2( Math.sin( a ), Math.cos( a ) );
+
 export class FlyCamera {
 
 	constructor( camera, dom, input ) {
@@ -20,11 +24,34 @@ export class FlyCamera {
 		this.input = input;
 		this.yaw = 0;
 		this.pitch = 0;
+		this.roll = 0; // the horizon's list (rad): the inertial unit lays it on the sensor's
 		this.speed = 8;
 		this.enabled = true;
 		this.velocity = new THREE.Vector3();
 		this._fwd = new THREE.Vector3();
 		this._right = new THREE.Vector3();
+
+		// the bench's inertial unit (net/ImuBridge) as a remote control: while it holds, the eye's
+		// heading, aim and horizon follow the sensor — the mouse, the sticks' turn and the rudder
+		// keys stand down, the way the rudder does on the frame — and the keys fly along that aim.
+		this.imu = null; // sensor attitude (rad, the frame's own convention) or null
+		this._imuTared = false;
+		this._imuTare = { yaw: 0, pitch: 0, roll: 0 };
+
+	}
+
+	// The attitude of the bench's BNO085 (net/ImuBridge), or null to give the eye its own aim back.
+	setImuAttitude( attitude ) {
+
+		this.imu = attitude || null;
+		this._imuTared = false;
+
+	}
+
+	/** Lays the sensor's tare afresh on the pose held now (the eye was moved under it). */
+	imuRetare() {
+
+		this._imuTared = false;
 
 	}
 
@@ -33,13 +60,14 @@ export class FlyCamera {
 		this.camera.position.copy( position );
 		this.yaw = yaw;
 		this.pitch = pitch;
+		this.roll = 0; // the pose given here is level; the sensor lays its own list on it next frame
 		this.apply();
 
 	}
 
 	apply() {
 
-		this.camera.rotation.set( this.pitch, this.yaw, 0, 'YXZ' );
+		this.camera.rotation.set( this.pitch, this.yaw, this.roll, 'YXZ' );
 
 	}
 
@@ -59,6 +87,32 @@ export class FlyCamera {
 		if ( KEYS.down( inp, 'turn_left' ) ) this.yaw += KEY_TURN * dt;
 		if ( KEYS.down( inp, 'turn_right' ) ) this.yaw -= KEY_TURN * dt;
 		this.pitch = Math.max( - 1.55, Math.min( 1.55, this.pitch ) );
+
+		// the bench's inertial unit, last word on the aim: the ROV held in the hand is the stick.
+		// The tare is taken once per switch-on, on the pose held here, so arming never swings the
+		// view; the mouse and the turn keys are replaced from that point on.
+		const imu = this.imu;
+		if ( imu ) {
+
+			if ( ! this._imuTared ) {
+
+				this._imuTared = true;
+				this._imuTare.yaw = this.yaw - imu.yaw;
+				this._imuTare.pitch = this.pitch + imu.pitch;
+				this._imuTare.roll = - imu.roll;
+
+			}
+			this.yaw = wrapPi( imu.yaw + this._imuTare.yaw );
+			this.pitch = Math.max( - 1.55, Math.min( 1.55, - imu.pitch + this._imuTare.pitch ) );
+			this.roll = imu.roll + this._imuTare.roll;
+
+		} else if ( this.roll !== 0 ) {
+
+			// the mode is off: the horizon comes back level instead of staying tilted for good
+			this.roll *= Math.exp( - dt * 8 );
+			if ( Math.abs( this.roll ) < 1e-3 ) this.roll = 0;
+
+		}
 		this.apply();
 
 		// translation — in the view's own frame, as the keys do it

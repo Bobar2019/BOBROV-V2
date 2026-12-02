@@ -5,9 +5,10 @@
 //
 // Only the attitude comes from the sensor. The thrusters, the depth and the sea stay the
 // simulator's: RovController keeps the surge, the sway and the heave, and hands the frame back to
-// its own trim the moment no fresh frame arrives. The walker on foot is a consumer too (Player):
-// it takes the sensor's heading and look as its control, taring them on its own pose, and drops
-// back to the mouse as soon as the frames stop.
+// its own trim the moment no fresh frame arrives. The eyes are consumers too — the walker on foot
+// (Player) and the free flight (FlyCamera) take the sensor's heading, aim and horizon as their
+// control, taring them on their own pose, and drop back to the mouse as soon as the frames stop.
+// Held in the hand, the vehicle is a remote control: what it does on the bench, the views do here.
 //
 // The first usable frame after switching on is a tare: whatever heading the sensor reads on the
 // bench becomes the heading the model had at that instant, so taking the unit over never spins the

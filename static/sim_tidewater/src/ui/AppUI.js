@@ -223,7 +223,7 @@ export class AppUI {
 		
 			const imu = cam.addFolder( 'Centrale inertielle', { icon: 'bolt' } );
 			const imuLabel = () => `Centrale inertielle (${ KEYS.label( 'imu' ) })`;
-			const imuBtn = imu.addButton( { label: imuLabel(), icon: 'bolt', tooltip: 'Le ROV 3D — et le marcheur, quand vous êtes à pied — prennent le roulis, le tangage et le cap du BNO085, en direct par WebSocket. Le cap et la visée sont tarés à l\'activation ; poussée, latéral et profondeur restent aux touches. Sans trame reçue, les touches reprennent la main.', onClick: () => app.toggleImu() } );
+			const imuBtn = imu.addButton( { label: imuLabel(), icon: 'bolt', tooltip: 'Le ROV tenu en main devient la télécommande : son roulis, son tangage et son cap orientent le ROV 3D, le marcheur et le vol libre (caméra libre), en direct par WebSocket. Cap, visée et horizon sont tarés à l\'activation ; poussée, latéral et profondeur restent aux touches. Sans trame reçue, les touches reprennent la main.', onClick: () => app.toggleImu() } );
 			KEYS.onChange( () => imuBtn.setLabel( imuLabel() ) );
 			imu.addInfo( { label: 'État', get: () => app.imu.stateLabel() } );
 			imu.addInfo( { label: 'Flux', get: () => `ws ${ app.imu.active ? 'ouvert' : 'fermé' }` } );

@@ -667,7 +667,7 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 		if ( this.ui ) {
 
 			const key = KEYS.label( 'imu' );
-			this.ui.ui.toast( on ? `Centrale inertielle : armée   —   le ROV et le marcheur suivent le capteur (${ key } pour rendre la main)`
+			this.ui.ui.toast( on ? `Centrale inertielle : armée   —   le ROV en main pilote le ROV 3D, la marche et le vol (${ key } pour rendre la main)`
 				: 'Centrale inertielle : arrêtée   —   les touches pilotent le ROV' );
 
 		}
@@ -810,6 +810,10 @@ fn terrainWetness( xz: vec2f, h: f32 ) -> vec2f {
 			// sensor on its heading and its look. While the pilot is aboard it is parked, so it is
 			// left alone (leaveRov() puts it back on the spot it held).
 			if ( this.player ) this.player.setImuAttitude( this.rovActive ? null : this.imu.rawAttitude() );
+			// and the free flight: the ROV held in the hand steers the eye while it flies — the
+			// keys only translate along that aim. Every view has its own tare, so switching between
+			// them never swings the camera.
+			if ( this.fly ) this.fly.setImuAttitude( this.freeCam ? this.imu.rawAttitude() : null );
 
 		}
 		if ( this.real ) {
