@@ -29,6 +29,13 @@ CONFIG_PATH = PROJECT_ROOT / "config.json"
 
 PIP_CORNERS = ("top-left", "top-right", "bottom-left", "bottom-right")
 
+# Priorité des liens réseau (section RÉSEAU) :
+#   lan_first  — le câble d'abord, le WiFi en secours (défaut) ;
+#   wifi_first — le WiFi d'abord, le câble en secours ;
+#   lan_only   — WiFi déconnecté (relançable depuis l'interface) ;
+#   wifi_only  — Ethernet déconnecté (installations sans câble).
+NETWORK_MODES = ("lan_first", "wifi_first", "lan_only", "wifi_only")
+
 DEFAULTS: dict = {
     "config_version": 1,
     "serial": {
@@ -42,11 +49,18 @@ DEFAULTS: dict = {
     "network": {
         "host": "0.0.0.0",
         "port": 8080,
-        # Préférence « rester en LAN uniquement » : False ⇒ l'interface WiFi
-        # est déconnectée au démarrage (piloté depuis la section RÉSEAU).
-        "wifi_enabled": True,
+        # Priorité des liens, appliquée au démarrage et depuis la section
+        # RÉSEAU (métriques de route 100/600 posées via nmcli + activation ou
+        # déconnexion du WiFi / de l'Ethernet selon le mode).
+        "mode": "lan_first",
+        # Test de débit navigateur → Pi (section RÉSEAU) : durée de chaque
+        # phase (le débit s'adapte à la vitesse du lien) et débit considéré
+        # comme confortable pour une caméra MJPEG (≈ 6–12 Mbit/s selon la scène).
+        "speedtest": {"duration_s": 8, "mbps_per_camera": 8},
     },
     "cameras": {
+        # Rôles du poste (section CAMÉRAS) : cam1 = Caméra Gauche (Avant G),
+        # cam2 = Caméra Droite (Avant D), cam3 = Caméra Arrière.
         "cam1": {
             "device": "/dev/video0",
             "width": 1280,
@@ -56,6 +70,15 @@ DEFAULTS: dict = {
         },
         "cam2": {
             "device": "/dev/video2",
+            "width": 640,
+            "height": 480,
+            "fps": 30,
+            "jpeg_quality": 75,
+        },
+        # Vue Arrière : chemin vide tant qu'aucun périphérique n'est assigné
+        # (la validation l'accepte) ; renseignez-le depuis Paramètres → Caméras.
+        "cam3": {
+            "device": "",
             "width": 640,
             "height": 480,
             "fps": 30,
@@ -73,6 +96,10 @@ DEFAULTS: dict = {
             "video_bitrate_mbps": 4,
             "photo_quality": 90,
         },
+        # Enregistrement stéréoscopique 3D (case « 3D » du cockpit) : un flux
+        # par œil — deux fichiers MP4 horodatés <stamp>_camG.mp4 et
+        # <stamp>_camD.mp4, capturés en parallèle par le backend (ffmpeg).
+        "stereo": {"left_device": "/dev/video0", "right_device": "/dev/video2"},
     },
     "input": {
         "deadzone": 0.08,
@@ -95,12 +122,55 @@ DEFAULTS: dict = {
                  "source": None},
                 {"id": "rec", "label": "Enregistrer la vidéo (sans HUD)",
                  "source": None},
+                {"id": "rec_3d", "label": "Enregistrer la vidéo en stéréo 3D (deux caméras)",
+                 "source": None},
                 {"id": "swap_cams", "label": "Permuter les caméras",
                  "source": None},
                 {"id": "toggle_toolbar", "label": "Replier / déplier la barre de commandes",
                  "source": None},
+                {"id": "fullscreen", "label": "Plein écran — activer / quitter",
+                 "source": None},
+                # Autopilote BOB-CONTROL : bascules du masque d'assistances
+                # (PROTOCOLE_RPI5.md §4, v1.4.0+) — assignables aux boutons.
+                {"id": "assist_rt", "label": "Autopilote — stabiliser roulis / tangage",
+                 "source": None},
+                {"id": "assist_depth", "label": "Autopilote — tenir la profondeur",
+                 "source": None},
+                {"id": "assist_cap", "label": "Autopilote — tenir le cap",
+                 "source": None},
+                {"id": "assist_passif", "label": "Autopilote — tout couper (passif)",
+                 "source": None},
                 {"id": "head_tracker_engage", "label": "Activer / recentrer le head-tracker BOB BL AR",
                  "source": None},
+            ],
+        },
+        # Contrôle Simulateur 3D (section MANETTE → cadre du même nom) : mêmes
+        # sources que ci-dessus, mais pour la scène Tidewater seule — axes du vol
+        # libre (surge/sway/heave/yaw/pitch) et quatre commandes de vue. Le bloc
+        # est semé à sa création avec les axes de déplacement du cockpit
+        # (_seed_sim_gamepad), puis vit sa vie : ceux du cockpit ne pilotent que
+        # le maillage du ROV.
+        "sim_gamepad": {
+            "enabled": True,
+            "actions": [
+                {"id": "surge", "label": "Caméra libre — avancer / reculer",
+                 "sources": []},
+                {"id": "sway", "label": "Caméra libre — latéral gauche / droite",
+                 "sources": []},
+                {"id": "heave", "label": "Caméra libre — monter / descendre",
+                 "sources": []},
+                {"id": "yaw", "label": "Caméra libre — pivoter gauche / droite",
+                 "sources": []},
+                {"id": "pitch", "label": "Caméra libre — regarder haut / bas",
+                 "sources": []},
+                {"id": "sim_cam_free", "label": "Caméra libre — entrer / sortir",
+                 "sources": []},
+                {"id": "sim_view_internal", "label": "Vue interne du ROV — embarquer",
+                 "sources": []},
+                {"id": "sim_cam_chase", "label": "Caméra de suivi du ROV — accrocher / relâcher",
+                 "sources": []},
+                {"id": "sim_light", "label": "Projecteurs du ROV — on / off",
+                 "sources": []},
             ],
         },
         # BOB BL AR : source d'orientation BLE routable vers une action axe
@@ -138,6 +208,10 @@ DEFAULTS: dict = {
             "motor_h": True,
         },
         "hud": {
+            # Sens des trois axes d'attitude : un capteur monté à l'envers se corrige ici, une
+            # fois pour les deux écrans (HUD du Cockpit, simulateur) — inverser = lire l'axe
+            # en négatif (le cap miroir, N restant à 0°).
+            "invert": {"roll": False, "pitch": False, "heading": False},
             "elements": {
                 "horizon":  {"x": 37.0, "y": 12.0, "w": 26.0, "h": 40.0, "opacity": 0.92,
                              "color": "#00d9ff", "weight": 1.0, "font": 1.0},
@@ -172,7 +246,13 @@ DEFAULTS: dict = {
         },
     },
     "videos": {"folder": "videos", "auto_record": False},
-    "simulator": {"enabled": False},
+    # Le simulateur a son propre sens d'axes (dossier « ROV réel » de son panneau) : celui du
+    # cockpit ne corrige que son HUD sur la vidéo, la scène 3D se règle ici (roulis, tangage,
+    # cap — inverser = tourner le modèle dans l'autre sens pour cet axe).
+    "simulator": {
+        "enabled": False,
+        "real": {"invert": {"roll": False, "pitch": False, "heading": False}},
+    },
     "safety": {"watchdog_ms": 500, "surface_pressure_mbar": 1013.25, "neutral_us": 1500},
 }
 
@@ -184,6 +264,106 @@ class ConfigError(Exception):
 # ---------------------------------------------------------------------------
 # Helpers internes
 # ---------------------------------------------------------------------------
+
+# Voies historiques de la manette du cockpit → fonctions nommées, mêmes
+# correspondances que dans static/app.js (PAD_LEGACY_IDS).
+GAMEPAD_LEGACY_IDS = {
+    "voie1": "surge", "voie2": "sway", "voie3": "heave",
+    "voie4": "yaw", "voie5": "roll", "voie6": "pitch",
+}
+
+
+def _pad_sources(action: dict) -> list:
+    """Sources d'une action, format courant (`sources`) ou hérité (`source`)."""
+    sources = action.get("sources")
+    if isinstance(sources, list):
+        return [item for item in sources if _valid_source(item)]
+    source = action.get("source")
+    return [source] if _valid_source(source) else []
+
+
+def _seed_sim_gamepad(raw: dict) -> None:
+    """Crée `input.sim_gamepad` en clonant les axes de déplacement du cockpit.
+
+    Appelée une seule fois : dès que le bloc existe dans le fichier (semé ici ou
+    édité dans l'interface), il n'est plus touché. Les axes repris sont ceux qui
+    font voler la caméra libre ; les quatre commandes de vue du simulateur
+    restent à assigner, à dessein.
+    """
+    inp = raw.get("input")
+    if not isinstance(inp, dict) or "sim_gamepad" in inp:
+        return
+    cockpit = inp.get("gamepad") if isinstance(inp.get("gamepad"), dict) else {}
+    actions = cockpit.get("actions") if isinstance(cockpit.get("actions"), list) else []
+    by_id: dict = {}
+    for action in actions:
+        if not isinstance(action, dict) or not isinstance(action.get("id"), str):
+            continue
+        by_id[GAMEPAD_LEGACY_IDS.get(action["id"], action["id"])] = _pad_sources(action)
+    seeded = []
+    for entry in DEFAULTS["input"]["sim_gamepad"]["actions"]:
+        seeded.append({"id": entry["id"], "label": entry["label"],
+                       "sources": copy.deepcopy(by_id.get(entry["id"], []))})
+    inp["sim_gamepad"] = {"enabled": True, "actions": seeded}
+    log.info("input.sim_gamepad semé avec les axes de déplacement du cockpit")
+
+
+def _validate_pad_block(block: dict, name: str) -> None:
+    """Valide un bloc de manette : `enabled` + actions `{id, label, sources}`."""
+    _require(isinstance(block, dict), f"input.{name} : objet attendu")
+    _require(isinstance(block.get("enabled"), bool), f"input.{name}.enabled : booléen attendu")
+    _require(isinstance(block.get("actions"), list), f"input.{name}.actions : liste attendue")
+    for action in block["actions"]:
+        _require(isinstance(action, dict) and isinstance(action.get("id"), str) and action["id"].strip() != "",
+                 f"input.{name}.actions[] : objet {{id, label, sources}} attendu")
+        _require(isinstance(action.get("label"), str),
+                 f"input.{name}.actions[{action['id']}].label : chaîne attendue")
+        source = action.get("source")                       # format hérité : une seule source
+        _require(source is None or _valid_source(source),
+                 f"input.{name}.actions[{action['id']}].source : "
+                 "{type: axis|button, index: 0-64, invert: bool} attendu")
+        sources = action.get("sources")                     # format courant : une source par manette
+        _require(sources is None
+                 or (isinstance(sources, list) and all(_valid_source(item) for item in sources)),
+                 f"input.{name}.actions[{action['id']}].sources : liste de "
+                 "{type: axis|button, index: 0-64, invert: bool, pad: nom de manette} attendue")
+
+
+def _migrate(raw: dict) -> dict:
+    """Migrations douces des anciennes clés (fichier utilisateur conservé).
+
+    ``network.wifi_enabled`` (booléen historique) devient ``network.mode`` :
+    True équivalait à « LAN prioritaire », False à « LAN uniquement ».
+    ``network.speedtest.size_mb`` (échantillon fixe) disparaît au profit de
+    ``duration_s`` : le test s'adapte désormais à la vitesse du lien.
+    ``cameras.stereo`` (enregistrement 3D) : les deux côtés sont initialisés
+    avec le binôme cam1/cam2 déjà configuré (Avant G + Avant D), puis restent
+    indépendants.
+    """
+    net = raw.get("network")
+    if isinstance(net, dict):
+        if "wifi_enabled" in net:
+            legacy = net.pop("wifi_enabled")
+            net.setdefault("mode", "lan_first" if legacy else "lan_only")
+        speedtest = net.get("speedtest")
+        if isinstance(speedtest, dict):
+            speedtest.pop("size_mb", None)
+    cams = raw.get("cameras")
+    if isinstance(cams, dict):
+        stereo = cams.get("stereo")
+        if not isinstance(stereo, dict):
+            stereo = {}
+            cams["stereo"] = stereo
+        for side, cam_name in (("left_device", "cam1"), ("right_device", "cam2")):
+            current = stereo.get(side)
+            if isinstance(current, str) and current.strip():
+                continue
+            cam = cams.get(cam_name)
+            device = cam.get("device") if isinstance(cam, dict) else None
+            stereo[side] = str(device).strip() or DEFAULTS["cameras"][cam_name]["device"]
+    _seed_sim_gamepad(raw)
+    return raw
+
 
 def _deep_merge(base: dict, override: dict) -> dict:
     """Fusion récursive de ``override`` par-dessus ``base`` (sans mutation)."""
@@ -240,13 +420,21 @@ def _validate(cfg: dict) -> None:
              "network.host : chaîne non vide attendue (ex. 0.0.0.0)")
     _require(_is_int(network["port"]) and 1 <= network["port"] <= 65535,
              "network.port : port TCP attendu entre 1 et 65535")
-    _require(isinstance(network["wifi_enabled"], bool),
-             "network.wifi_enabled : booléen attendu (False = rester en LAN uniquement)")
+    _require(network["mode"] in NETWORK_MODES,
+             "network.mode : valeur attendue parmi " + ", ".join(NETWORK_MODES))
+    speedtest = network["speedtest"]
+    _require(_is_number(speedtest["duration_s"]) and 1 <= speedtest["duration_s"] <= 30,
+             "network.speedtest.duration_s : durée attendue entre 1 et 30 secondes")
+    _require(_is_number(speedtest["mbps_per_camera"]) and 1 <= speedtest["mbps_per_camera"] <= 200,
+             "network.speedtest.mbps_per_camera : débit attendu entre 1 et 200 Mbit/s")
 
-    for name in ("cam1", "cam2"):
+    for name in ("cam1", "cam2", "cam3"):
         cam = cfg["cameras"][name]
-        _require(isinstance(cam["device"], str) and cam["device"].strip() != "",
-                 f"cameras.{name}.device : chaîne non vide attendue (ex. /dev/video0)")
+        # cam3 (vue Arrière) peut rester non assignée : chemin vide accepté,
+        # mais tout chemin fourni est validé comme les deux autres caméras.
+        if name != "cam3" or str(cam["device"]).strip() != "":
+            _require(isinstance(cam["device"], str) and cam["device"].strip() != "",
+                     f"cameras.{name}.device : chaîne non vide attendue (ex. /dev/video0)")
         _require(_is_int(cam["width"]) and 16 <= cam["width"] <= 7680,
                  f"cameras.{name}.width : largeur attendue entre 16 et 7680")
         _require(_is_int(cam["height"]) and 16 <= cam["height"] <= 4320,
@@ -255,6 +443,11 @@ def _validate(cfg: dict) -> None:
                  f"cameras.{name}.fps : cadence attendue entre 1 et 120")
         _require(_is_int(cam["jpeg_quality"]) and 1 <= cam["jpeg_quality"] <= 100,
                  f"cameras.{name}.jpeg_quality : qualité JPEG attendue entre 1 et 100")
+
+    stereo = cfg["cameras"]["stereo"]
+    for side, example in (("left_device", "/dev/video0"), ("right_device", "/dev/video2")):
+        _require(isinstance(stereo[side], str) and stereo[side].strip() != "",
+                 f"cameras.stereo.{side} : chaîne non vide attendue (ex. {example})")
 
     pip = cfg["cameras"]["pip"]
     _require(isinstance(pip["enabled"], bool), "cameras.pip.enabled : booléen attendu")
@@ -303,22 +496,8 @@ def _validate(cfg: dict) -> None:
                  "input.head_tracker.routes[] : objet {axis: 0-64, action: texte, invert: bool} attendu")
 
     gamepad = inp["gamepad"]
-    _require(isinstance(gamepad["enabled"], bool), "input.gamepad.enabled : booléen attendu")
-    _require(isinstance(gamepad["actions"], list), "input.gamepad.actions : liste attendue")
-    for action in gamepad["actions"]:
-        _require(isinstance(action, dict) and isinstance(action.get("id"), str) and action["id"].strip() != "",
-                 "input.gamepad.actions[] : objet {id, label, sources} attendu")
-        _require(isinstance(action.get("label"), str),
-                 f"input.gamepad.actions[{action['id']}].label : chaîne attendue")
-        source = action.get("source")                       # format hérité : une seule source
-        _require(source is None or _valid_source(source),
-                 f"input.gamepad.actions[{action['id']}].source : "
-                 "{type: axis|button, index: 0-64, invert: bool} attendu")
-        sources = action.get("sources")                     # format courant : une source par manette
-        _require(sources is None
-                 or (isinstance(sources, list) and all(_valid_source(item) for item in sources)),
-                 f"input.gamepad.actions[{action['id']}].sources : liste de "
-                 "{type: axis|button, index: 0-64, invert: bool, pad: nom de manette} attendue")
+    _validate_pad_block(gamepad, "gamepad")
+    _validate_pad_block(inp["sim_gamepad"], "sim_gamepad")
 
     ar = cfg["ar_glasses"]
     _require(isinstance(ar["enabled"], bool), "ar_glasses.enabled : booléen attendu")
@@ -337,10 +516,17 @@ def _validate(cfg: dict) -> None:
     cockpit = cfg["cockpit"]
     _require(cockpit["mode"] in ("solo", "duo", "pip"),
              "cockpit.mode : « solo », « duo » ou « pip » attendu")
-    _require(cockpit["source"] in ("cam1", "cam2"),
-             "cockpit.source : « cam1 » ou « cam2 » attendu")
+    _require(cockpit["source"] in ("cam1", "cam2", "cam3"),
+             "cockpit.source : « cam1 », « cam2 » ou « cam3 » attendu")
     for key, value in cockpit["overlay"].items():
         _require(isinstance(value, bool), f"cockpit.overlay.{key} : booléen attendu")
+
+    invert = cockpit["hud"]["invert"]
+    _require(isinstance(invert, dict),
+             "cockpit.hud.invert : objet {roll, pitch, heading} attendu")
+    for axis in ("roll", "pitch", "heading"):
+        _require(isinstance(invert.get(axis), bool),
+                 f"cockpit.hud.invert.{axis} : booléen attendu")
 
     hud_elements = cockpit["hud"]["elements"]
     _require(isinstance(hud_elements, dict) and bool(hud_elements),
@@ -377,6 +563,10 @@ def _validate(cfg: dict) -> None:
     _require(isinstance(videos["auto_record"], bool), "videos.auto_record : booléen attendu")
 
     _require(isinstance(cfg["simulator"]["enabled"], bool), "simulator.enabled : booléen attendu")
+    sim_invert = cfg["simulator"]["real"]["invert"]
+    _require(isinstance(sim_invert, dict) and all(
+        isinstance(sim_invert.get(axis), bool) for axis in ("roll", "pitch", "heading")),
+        "simulator.real.invert : objet {roll, pitch, heading} de booléens attendu")
 
     safety = cfg["safety"]
     _require(_is_int(safety["watchdog_ms"]) and 100 <= safety["watchdog_ms"] <= 5000,
@@ -394,6 +584,10 @@ def _warn(cfg: dict) -> None:
         log.warning("serial.tx_hz=%.1f Hz : sous 2,5 Hz, le watchdog firmware (500 ms) déclenche le failsafe", tx_hz)
     elif tx_hz > 50:
         log.warning("serial.tx_hz=%.1f Hz : au-delà de 50 Hz, bande passante inutile (recommandé 20–50)", tx_hz)
+    stereo = cfg["cameras"]["stereo"]
+    if stereo["left_device"].strip() == stereo["right_device"].strip():
+        log.warning("cameras.stereo : gauche et droite sur le même périphérique (%s) — "
+                    "les deux fichiers 3D montreront la même scène", stereo["left_device"])
 
 
 # ---------------------------------------------------------------------------
@@ -415,6 +609,9 @@ class ConfigManager:
         with self._lock:
             created = not self._path.exists()
             raw: dict = {}
+            # copie du fichier tel qu'il était lu : une migration qui le modifie en place
+            # (semis de input.sim_gamepad, par exemple) doit être écrite sur le disque
+            before: dict = {}
             if not created:
                 try:
                     raw = json.loads(self._path.read_text(encoding="utf-8"))
@@ -422,9 +619,10 @@ class ConfigManager:
                     raise ConfigError(f"lecture de {self._path} impossible : {exc}") from exc
                 if not isinstance(raw, dict):
                     raise ConfigError(f"{self._path} : la racine doit être un objet JSON")
-            merged = _deep_merge(DEFAULTS, raw)
+                before = copy.deepcopy(raw)
+            merged = _deep_merge(DEFAULTS, _migrate(raw))
             _validate(merged)
-            if created or merged != raw:
+            if created or merged != before:
                 self._write(merged)
                 log.info("config.json %s (%s)",
                          "généré depuis les défauts" if created else "complété avec les clés manquantes",

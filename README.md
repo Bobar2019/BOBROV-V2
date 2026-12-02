@@ -11,8 +11,32 @@ BOBROV-V2 est le cockpit embarqué de **cockpit-lite-rov**, destiné au pilotage
 - Gestion multi-manettes via la Web Gamepad API, associations persistées par `Gamepad.id`.
 - Liaison série robuste avec l'ESP32-S3 : commandes, télémétrie et reconnexion automatique.
 - Gestion réseau locale, médiathèque vidéo et maintenance du service depuis l'interface.
-- Sub Simulator : physique ROV six axes et rendu 3D Three.js, intégrés sans dépendance CDN au runtime.
+- Rapports de bug : page autonome `/Rapport_bug/bugs.html`, module flottant 🐛 dans le cockpit et API `/api/bugs` (le fichier de données reste inaccessible en HTTP).
+- Sub Simulator : scène 3D **Tidewater** (moteur WebGPU maison, licence MIT) servie en page autonome sous `/sim_tidewater/`, où le ROV est piloté en cinématique avec la télémétrie réelle et un contrôle manette dédié.
 - Support du head-tracker BLE HID **BOB BL AR**.
+
+## Captures
+
+Captures prises sur l'installation de référence, télémétrie réelle branchée (« TÉLÉ : DIRECTE »).
+
+**Simulateur 3D**
+
+*ROV à flot devant le ponton, caméra libre.*
+![ROV à flot](docs/screenshots/sim-rov-surface.png)
+
+*Plongée à 3 m, projecteurs allumés, caméra de suivi.*
+![Plongée et projecteurs](docs/screenshots/sim-rov-plongee-projecteurs.png)
+
+*Vue interne : HUD du cockpit (horizon, cap, profondeur, température, PWM, pince).*
+![Vue interne et HUD](docs/screenshots/sim-vue-interne-hud.png)
+
+**Cockpit**
+
+*Accueil du poste de pilotage.*
+![Accueil du poste de pilotage](docs/screenshots/cockpit-accueil.png)
+
+*Vue Cockpit : barres de commande et HUD incrusté (caméras non branchées sur cette installation).*
+![Vue Cockpit](docs/screenshots/cockpit-pilotage.png)
 
 ## Architecture
 
@@ -25,7 +49,7 @@ Le backend repose sur Python **3.11 ou supérieur** (validé également avec des
 - `app/config.py` gère `config.json` : valeurs par défaut, validation stricte, fusion des clés manquantes et écriture atomique.
 - `app/serial_link.py` communique avec l'ESP32-S3 sur `/dev/serial0` (921600 bauds par défaut) dans un thread dédié.
 - `app/video.py` expose les caméras V4L2 en MJPEG sans réencodage intermédiaire.
-- `app/network.py`, `app/videos.py` et `app/routers/` regroupent les API réseau, médiathèque, configuration, système et assets du simulateur.
+- `app/network.py`, `app/videos.py` et `app/routers/` regroupent les API réseau, médiathèque, configuration, système et rapports de bug.
 
 La télémétrie est actuellement consultée par API HTTP (`/api/system/telemetry`). Les WebSockets font partie de l'évolution prévue mais ne sont pas encore un transport applicatif actif : le README ne les présente donc pas comme disponibles.
 
@@ -33,7 +57,26 @@ La télémétrie est actuellement consultée par API HTTP (`/api/system/telemetr
 
 Le frontend est une SPA HTML/CSS/JavaScript natif, sans framework. `static/app.js` gère le cockpit, les caméras, le HUD Canvas, les enregistrements, les paramètres et les manettes.
 
-Le dossier `static/sim/` contient le Sub Simulator : moteur physique six degrés de liberté, mixage des propulseurs, scène 3D Three.js et harnais de tests autonome. Three.js est fourni localement dans les assets du projet.
+Le dossier `static/sim_tidewater/` contient le Sub Simulator, dérivé du jeu 3D **Tidewater** (île, océan, faune) récupéré de <https://github.com/dgreenheck/tidewater> : un moteur WebGPU maison écrit en modules ES natifs (sans Three.js ni dépendance npm), dont les modèles sont servis sous `static/sim_tidewater/models/`. Le bateau et la pêche d'origine ont été retirés : le véhicule pilotable est le **ROV** (`bob_rov_3D.glb` + `projecteur.glb` et ses projecteurs dynamiques), piloté en cinématique, avec la télémétrie réelle du cockpit en overlay HUD et un bloc de contrôle manette dédié (`input.sim_gamepad`, édité dans Paramètres → Manette). La page du SPA charge la scène dans une iframe à la demande, pour isoler son contexte GPU, clavier et audio. Crédits et licence MIT : Paramètres → Sub Simu.
+
+### Accès HTTPS (port 8443) et WebGPU
+
+Le cockpit est servi en HTTP sur `config.json → network.port` (8080). Un second écouteur **HTTPS auto-signé sur le port 8443** est démarré par le même processus (`app/serve.py`) dès que le certificat existe :
+
+```bash
+./deploy/gen-cert.sh                # une fois : deploy/tls/{cert,key}.pem, valable 10 ans
+sudo systemctl restart bob-rov
+```
+
+Ouvrez ensuite `https://<ip-du-pi>:8443` et acceptez l'avertissement de certificat une fois par appareil. Le certificat couvre `bobrov.local`, `localhost`, `127.0.0.1` et les adresses du Pi au moment de sa génération : relancez `gen-cert.sh` si l'adresse change.
+
+Ce port n'est pas décoratif : les navigateurs n'exposent **WebGPU** — donc le simulateur Tidewater — qu'aux contextes sécurisés (`https:`, `localhost`, `127.0.0.1`). En HTTP simple sur l'IP du Pi, `navigator.gpu` est absent et le jeu répond « WebGPU is not available in this browser ». Repli sans certificat, par tunnel SSH :
+
+```bash
+ssh -L 8080:localhost:8080 bob@192.168.1.128   # puis http://localhost:8080
+```
+
+Le port 8080 reste servi à l'identique. Les deux écouteurs partagent la même instance d'application, car la liaison série, la vidéo et les superviseurs sont des singletons de processus qu'un second uvicorn ouvrirait deux fois.
 
 ### Matériel
 
@@ -46,23 +89,26 @@ Le dossier `static/sim/` contient le Sub Simulator : moteur physique six degrés
 
 Le tracker est volontairement indépendant de toute destination matérielle. Sa configuration se trouve dans **Paramètres → Manette → Head-tracker BOB BL AR**.
 
-1. Dans la table des fonctions, associez `Activer / recentrer le head-tracker BOB BL AR` à un bouton de la manette principale.
-2. Activez le routage, choisissez le périphérique BOB BL AR et le mode : bouton maintenu ou toujours actif.
-3. Ajoutez un ou plusieurs routages `axe BOB → action analogique` et, si nécessaire, inversez l'axe.
+1. Cliquez sur `Définir le bouton magique`, puis appuyez sur le bouton choisi de la manette principale, par exemple L2.
+2. Sur une action analogique de la table (par exemple *Roulis*), cliquez `Assigner tête`.
+3. Maintenez le bouton magique : le cockpit envoie la tare, attend que le tracker se stabilise, puis capture automatiquement le premier axe qui bouge lorsque vous faites le geste de tête.
 
-À chaque front montant du bouton d'engagement, le cockpit envoie au BOB BL AR :
+À chaque front montant du bouton d'engagement, le cockpit envoie au BOB BL AR un Output Report HID de tare. Il privilégie `vibrationActuator.playEffect('dual-rumble', ...)` lorsqu'il est exposé par le navigateur, puis bascule automatiquement vers WebHID si ce canal Gamepad n'est pas disponible.
 
-```js
-vibrationActuator.playEffect('dual-rumble', {
-  duration: 100,
-  strongMagnitude: 1.0,
-  weakMagnitude: 1.0,
-})
+Le repli WebHID écrit directement le Report ID `1` avec la charge utile `FF FF 64 00` : deux magnitudes non nulles et une durée de 100 ms little-endian. Cliquez une fois sur `Associer BOB BL AR (WebHID)` dans la carte Manette pour donner l'autorisation au navigateur ; les tares suivantes sont ensuite automatiques depuis le bouton magique.
+
+> WebHID exige Chromium/Chrome récent dans un **contexte sécurisé** : `https://…` ou `http://localhost`. Une page ouverte par HTTP sur une adresse LAN ne peut pas demander cette autorisation : utilisez `https://<ip-du-pi>:8443` (voir « Accès HTTPS ») ou un tunnel SSH vers `http://localhost:8080`.
+
+Sur Raspberry Pi OS/Linux, installez aussi la règle udev fournie puis reconnectez le BOB BL AR :
+
+```bash
+sudo install -m 0644 deploy/99-bob-bl-ar-hid.rules /etc/udev/rules.d/99-bob-bl-ar-hid.rules
+sudo usermod -aG plugdev bob
+sudo udevadm control --reload-rules
+sudo udevadm trigger --subsystem-match=hidraw
 ```
 
-Cet Output Report HID déclenche la tare matérielle du tracker. Un anti-rebond frontend de 250 ms complète celui du firmware. Pendant l'activation, chaque axe routé expose une consigne normalisée entre `-1.0` et `+1.0`, sans imposer de caméra, pan/tilt ou voie matérielle. La consigne est publiée dans `window.BOBROV_HEAD_TRACKER_INPUT` et via l'événement `bobrov:head-tracker-input`; le Sub Simulator consomme également ce routage.
-
-La disponibilité de `vibrationActuator` dépend du navigateur et de la pile HID de l'OS. Chrome ou Edge sont recommandés. Si cette API n'est pas exposée, la tare haptique est signalée comme indisponible sans empêcher le reste du routage.
+Fermez et rouvrez la session de l'utilisateur qui exécute Chromium après l'ajout au groupe. Un anti-rebond frontend de 250 ms complète celui du firmware. En pilotage, le maintien du bouton magique active uniquement les gestes déjà capturés ; chaque axe routé expose une consigne normalisée entre `-1.0` et `+1.0`, sans imposer de caméra, pan/tilt ou voie matérielle. La consigne est publiée dans `window.BOBROV_HEAD_TRACKER_INPUT` et via l'événement `bobrov:head-tracker-input`.
 
 ## Installation
 
@@ -72,9 +118,12 @@ Sur Raspberry Pi OS Lite :
 
 ```bash
 sudo apt update
-sudo apt install -y python3 python3-venv python3-dev build-essential \
-  libgl1-mesa-glx libglib2.0-0 libatlas-base-dev v4l-utils
+sudo apt install -y python3 python3-venv ffmpeg
 ```
+
+`ffmpeg` est le seul outil externe requis par le backend : aperçus de la médiathèque (`app/videos.py`) et enregistrement 3D (`app/stereo.py`). Les caméras sont pilotées directement par ioctls V4L2 en bibliothèque standard : ni OpenCV, ni GLib, ni BLAS ne sont nécessaires. `v4l-utils` reste optionnel, pour inspecter les périphériques à la main (`v4l2-ctl --list-devices`).
+
+Les dépendances Python disposent de wheels `aarch64` pour les versions de Python livrées avec Raspberry Pi OS : `python3-dev` et `build-essential` ne sont pas requis.
 
 Cloner le dépôt, puis installer les dépendances Python :
 
@@ -129,13 +178,16 @@ Le harnais du simulateur est disponible depuis son interface. Les essais de rend
 
 ```text
 app/                 Backend FastAPI, configuration, série, vidéo et routeurs
-static/              SPA cockpit, HUD Canvas et Sub Simulator Three.js
+static/              SPA cockpit, HUD Canvas et scène 3D Tidewater
+Rapport_bug/         Page de rapports de bug et son module flottant
 tests/               Tests automatisés Python
-deploy/              Unité systemd versionnée
+deploy/              Unité systemd, règle udev WebHID et script de certificat TLS
+docs/screenshots/    Captures du simulateur et du cockpit utilisées par ce README
 videos/.gitkeep      Répertoire de médias local, vide dans Git
 logs/.gitkeep        Répertoire de logs local, vide dans Git
 run.sh               Lance Uvicorn depuis l'environnement virtuel
 requirements.txt     Dépendances Python
+etat_simulation_3D.md  État technique du simulateur 3D (modèle, moteur, contrôles)
 ```
 
 ## Données locales exclues de Git
